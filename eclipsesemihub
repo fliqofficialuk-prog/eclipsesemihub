@@ -1,0 +1,2270 @@
+--[[
+ECLIPSE HUB — MIDNIGHT UI
+V1 | Created by yezib — Midnight UI
+discord.gg/EzsbmKuqRk
+All original functionality preserved.
+Pure black Eclipse theme. No red.
+]]--
+
+local UI_OPEN = true
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local LocalPlayer = Players.LocalPlayer
+local isMobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+local isTablet = UIS.TouchEnabled and workspace.CurrentCamera.ViewportSize.X >= 768
+
+local function getScaleFactor()
+local scale = math.clamp(workspace.CurrentCamera.ViewportSize.X / 1920, 0.5, 1.2)
+if isMobile and not isTablet then return math.clamp(scale * 0.85, 0.6, 0.9) end
+if isTablet then return math.clamp(scale * 1.0, 0.8, 1.1) end
+return scale
+end
+
+local Camera = workspace.CurrentCamera
+local FriendsESPEnabled = false
+local FriendsESPConnections = {}
+local PlayerESPEnabled = false
+local PlayerESPData = {}
+local PlayerESPConnections = {}
+
+-- ═══════════════ CLEANUP ═══════════════
+if _G.ZenoHubConnections then
+for _, conn in ipairs(_G.ZenoHubConnections) do pcall(function() conn:Disconnect() end) end
+end
+_G.ZenoHubConnections = {}
+_G.ZenoHubAlive = false
+task.wait()
+_G.ZenoHubAlive = true
+
+local function trackConnection(conn)
+table.insert(_G.ZenoHubConnections, conn)
+return conn
+end
+
+-- ═══════════════ ECLIPSE MIDNIGHT THEME ═══════════════
+local THEME = {
+bg = Color3.fromRGB(4, 4, 6),
+card = Color3.fromRGB(14, 14, 18),
+cardHover = Color3.fromRGB(22, 22, 28),
+surface = Color3.fromRGB(24, 24, 30),
+accent = Color3.fromRGB(180, 180, 200),
+accentSoft = Color3.fromRGB(120, 120, 140),
+accentDim = Color3.fromRGB(70, 70, 85),
+glow = Color3.fromRGB(220, 220, 240),
+text = Color3.fromRGB(235, 235, 240),
+textMid = Color3.fromRGB(160, 160, 170),
+textDim = Color3.fromRGB(90, 90, 100),
+toggleOn = Color3.fromRGB(120, 120, 150),
+toggleOff = Color3.fromRGB(20, 20, 25),
+knobOn = Color3.fromRGB(220, 220, 240),
+knobOff = Color3.fromRGB(100, 100, 110),
+sectionBG = Color3.fromRGB(10, 10, 14),
+stealing = Color3.fromRGB(200, 190, 255),
+strokeGradient = ColorSequence.new({
+ColorSequenceKeypoint.new(0.00, Color3.fromRGB(200,200,220)),
+ColorSequenceKeypoint.new(0.18, Color3.fromRGB(30, 30, 40)),
+ColorSequenceKeypoint.new(0.36, Color3.fromRGB(180,180,200)),
+ColorSequenceKeypoint.new(0.54, Color3.fromRGB(20, 20, 28)),
+ColorSequenceKeypoint.new(0.72, Color3.fromRGB(210,210,225)),
+ColorSequenceKeypoint.new(0.90, Color3.fromRGB(40, 40, 55)),
+ColorSequenceKeypoint.new(1.00, Color3.fromRGB(200,200,220)),
+}),
+titleGradient = ColorSequence.new({
+ColorSequenceKeypoint.new(0.0, Color3.fromRGB(140,140,160)),
+ColorSequenceKeypoint.new(0.3, Color3.fromRGB(230,230,240)),
+ColorSequenceKeypoint.new(0.6, Color3.fromRGB(160,160,180)),
+ColorSequenceKeypoint.new(1.0, Color3.fromRGB(210,210,220)),
+}),
+barGradient = ColorSequence.new({
+ColorSequenceKeypoint.new(0, Color3.fromRGB(80,80,100)),
+ColorSequenceKeypoint.new(1, Color3.fromRGB(200,200,220)),
+}),
+bgGradient = ColorSequence.new({
+ColorSequenceKeypoint.new(0, Color3.fromRGB(8,8,12)),
+ColorSequenceKeypoint.new(1, Color3.fromRGB(3,3,5)),
+}),
+}
+
+local TWEEN_FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local TWEEN_NORMAL = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+local TWEEN_SLOW = TweenInfo.new(0.25, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+-- ═══════════════ CONFIG / SAVE ═══════════════
+local CONFIG_FILE = "eclipsehub_config.json"
+local Config = { toggles = {}, panels = {}, sliders = {}, keybinds = {} }
+local Toggles = {}
+
+local function saveConfig()
+if writefile then pcall(function() writefile(CONFIG_FILE, HttpService:JSONEncode(Config)) end) end
+end
+
+local function loadConfig()
+if readfile and isfile and isfile(CONFIG_FILE) then
+local ok, data = pcall(function() return HttpService:JSONDecode(readfile(CONFIG_FILE)) end)
+if ok and data then
+Config.toggles = data.toggles or {}
+Config.panels = data.panels or {}
+Config.sliders = data.sliders or {}
+Config.keybinds = data.keybinds or {}
+Toggles = Config.toggles
+end
+end
+end
+loadConfig()
+
+-- ═══════════════ UI HELPERS ═══════════════
+local function createInstance(class, props, parent)
+local inst = Instance.new(class)
+for k, v in pairs(props) do inst[k] = v end
+if parent then inst.Parent = parent end
+return inst
+end
+
+local function addCorner(parent, radius)
+local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, radius or 8); c.Parent = parent; return c
+end
+
+local function addStroke(parent, color, thickness, transparency)
+local s = Instance.new("UIStroke")
+s.Color = color or THEME.accentDim; s.Thickness = thickness or 1
+s.Transparency = transparency or 0; s.Parent = parent; return s
+end
+
+local function addGradient(parent, seq, rotation)
+local g = Instance.new("UIGradient"); g.Color = seq
+if rotation then g.Rotation = rotation end; g.Parent = parent; return g
+end
+
+local function addPadding(parent, t, b, l, r)
+local p = Instance.new("UIPadding")
+p.PaddingTop = UDim.new(0,t or 8); p.PaddingBottom = UDim.new(0,b or 8)
+p.PaddingLeft = UDim.new(0,l or 12); p.PaddingRight = UDim.new(0,r or 12)
+p.Parent = parent; return p
+end
+
+local function eclipseTween(obj, props, speed)
+TweenService:Create(obj, speed or TWEEN_NORMAL, props):Play()
+end
+
+local function getKeyName(keyCode)
+if not keyCode then return "" end
+local map = {LeftShift="LShift",RightShift="RShift",LeftControl="LCtrl",RightControl="RCtrl",Space="Space",Return="Enter"}
+return map[keyCode.Name] or keyCode.Name
+end
+
+-- ═══════════════ ANIMATED PANEL HELPER ═══════════════
+local function applyEclipseFrame(frame, cornerRadius)
+addCorner(frame, cornerRadius or 14)
+addGradient(frame, THEME.bgGradient, 145)
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 1.5; stroke.Color = THEME.accent
+stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; stroke.Parent = frame
+local grad = Instance.new("UIGradient"); grad.Color = THEME.strokeGradient
+grad.Transparency = NumberSequence.new({
+NumberSequenceKeypoint.new(0.00,0.0), NumberSequenceKeypoint.new(0.25,0.45),
+NumberSequenceKeypoint.new(0.50,0.0), NumberSequenceKeypoint.new(0.75,0.45),
+NumberSequenceKeypoint.new(1.00,0.0),
+}); grad.Parent = stroke
+RunService.Heartbeat:Connect(function()
+if frame.Parent then grad.Rotation = (tick()*80)%360 end
+end)
+return stroke, grad
+end
+
+local function addParticles(parent, count, zIndex)
+local pc = Instance.new("Frame")
+pc.Size = UDim2.new(1,0,1,0); pc.BackgroundTransparency = 1
+pc.ClipsDescendants = true; pc.ZIndex = zIndex or 3; pc.Parent = parent
+addCorner(pc, 14)
+local particles = {}
+for i = 1, count or 25 do
+local p = Instance.new("Frame")
+local size = math.random(2,5)
+p.Size = UDim2.new(0,size,0,size)
+p.Position = UDim2.new(math.random(),0,math.random(),0)
+p.BackgroundColor3 = Color3.fromHSV(math.random(200,240)/360,0.15,0.6+math.random()*0.3)
+p.BorderSizePixel = 0; p.BackgroundTransparency = math.random(50,80)/100
+p.ZIndex = zIndex or 3; p.Parent = pc; addCorner(p, 100)
+table.insert(particles, {frame=p, vx=(math.random()-0.5)*0.012, vy=(math.random()-0.5)*0.008,
+phase=math.random()*math.pi*2, freq=0.3+math.random()*0.7,
+amp=0.002+math.random()*0.006, baseAlpha=p.BackgroundTransparency})
+end
+RunService.Heartbeat:Connect(function()
+if not parent.Parent then return end
+local t = tick()
+for _, d in ipairs(particles) do
+if d.frame and d.frame.Parent then
+local px = ((d.frame.Position.X.Scale + d.vx + math.sin(t*d.freq+d.phase)*d.amp)%1+1)%1
+local py = ((d.frame.Position.Y.Scale + d.vy + math.cos(t*d.freq*0.7+d.phase)*d.amp*0.6)%1+1)%1
+d.frame.Position = UDim2.new(px,0,py,0)
+d.frame.BackgroundTransparency = math.clamp(d.baseAlpha+math.sin(t*1.5+d.phase)*0.15, 0.3, 0.9)
+end
+end
+end)
+end
+
+-- ═══════════════ FEATURE SYSTEMS ═══════════════
+local ToggleHandlers = {}
+
+-- FOV
+local function setFOV(value) Camera.FieldOfView = math.clamp(value, 40, 120) end
+
+-- GAME STRETCHER
+do
+local enabled, conn, resConn = false, nil, nil
+ToggleHandlers.game_stretcher = function(state)
+enabled = state
+if state then
+if conn then conn:Disconnect() end
+conn = trackConnection(RunService.RenderStepped:Connect(function()
+if enabled then workspace.CurrentCamera.FieldOfView = 100 end
+end))
+resConn = RunService.RenderStepped:Connect(function()
+Camera.CFrame = Camera.CFrame * CFrame.new(0,0,0,1,0,0,0,0.7,0,0,0,1)
+end)
+else
+if conn then conn:Disconnect(); conn = nil end
+if resConn then resConn:Disconnect(); resConn = nil end
+workspace.CurrentCamera.FieldOfView = 70
+end
+end
+end
+
+-- SPEED BOOST
+local speedEnabled = false
+local walkSpeedSlider = nil
+local jumpPowerSlider = nil
+local speedConnection = nil
+local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+LocalPlayer.CharacterAdded:Connect(function(char)
+character = char; humanoid = char:WaitForChild("Humanoid")
+end)
+
+local function enableSpeedBoost()
+speedEnabled = true
+if speedConnection then speedConnection:Disconnect(); speedConnection = nil end
+speedConnection = trackConnection(RunService.Heartbeat:Connect(function()
+if not speedEnabled or not humanoid then return end
+local root = humanoid.Parent:FindFirstChild("HumanoidRootPart")
+if not root then return end
+local ws = walkSpeedSlider and walkSpeedSlider.Get() or 50
+local jp = jumpPowerSlider and jumpPowerSlider.Get() or 50
+humanoid.UseJumpPower = true; humanoid.JumpPower = jp
+local moveDir = humanoid.MoveDirection
+if moveDir.Magnitude > 0 then
+local cur = root.AssemblyLinearVelocity
+root.AssemblyLinearVelocity = Vector3.new(moveDir.Unit.X*ws, cur.Y, moveDir.Unit.Z*ws)
+end
+end))
+end
+local function disableSpeedBoost()
+speedEnabled = false
+if speedConnection then speedConnection:Disconnect(); speedConnection = nil end
+if humanoid then humanoid.UseJumpPower = true; humanoid.JumpPower = 50 end
+end
+
+-- BRAINROT ESP
+local espBrainrotEnabled = false
+local espBrainrotConnections = {}
+local Animals = nil
+local rarePets = {}
+
+local function initializeESP()
+local ok, result = pcall(function()
+return require(ReplicatedStorage:WaitForChild("Datas"):WaitForChild("Animals"))
+end)
+if ok then
+Animals = result; rarePets = {}
+for petName, petData in pairs(Animals) do
+if petData and (petData.Rarity=="Brainrot God" or petData.Rarity=="Secret" or petData.Rarity=="OG") then
+table.insert(rarePets, petName)
+end
+end
+end
+end
+
+local function findPlayerBase()
+local plots = workspace:FindFirstChild("Plots"); if not plots then return nil end
+for _, plot in pairs(plots:GetChildren()) do
+local sign = plot:FindFirstChild("PlotSign")
+if sign then
+local yb = sign:FindFirstChild("YourBase")
+if yb and yb.Enabled then return plot end
+end
+end
+end
+
+local function isPlayerBase(model)
+local base = findPlayerBase(); if not base then return false end
+local current = model
+while current and current ~= workspace do
+if current == base then return true end; current = current.Parent
+end
+return false
+end
+
+local function formatMutationText(m)
+if not m or m=="None" then return "" end
+if m=="Gold" then return "<font color='rgb(255,215,0)'>Gold</font>"
+elseif m=="Diamond" then return "<font color='rgb(0,255,255)'>Diamond</font>"
+elseif m=="Cursed" then return "<font color='rgb(200,0,0)'>Cur</font><font color='rgb(0,0,0)'>sed</font>"
+elseif m=="Rainbow" then
+local cols={"rgb(255,0,0)","rgb(255,127,0)","rgb(255,255,0)","rgb(0,255,0)","rgb(0,0,255)","rgb(148,0,211)"}
+local f=""
+for i=1,#m do f=f.."<font color='"..cols[(i-1)%#cols+1].."'>"..m:sub(i,i).."</font>" end
+return f
+else return m end
+end
+
+local function createNameTag(model, petName)
+for _, v in ipairs(model:GetChildren()) do if v.Name=="PetNameTag" then v:Destroy() end end
+local bb = Instance.new("BillboardGui")
+bb.Name="PetNameTag"; bb.Size=UDim2.new(0,190,0,40)
+bb.StudsOffset=Vector3.new(0,1.1,0); bb.AlwaysOnTop=true; bb.Parent=model
+local frame = Instance.new("Frame"); frame.Size=UDim2.new(1,0,1,0)
+frame.BackgroundTransparency=1; frame.Parent=bb
+local mutLabel = Instance.new("TextLabel")
+mutLabel.Size=UDim2.new(1,0,0.5,0); mutLabel.BackgroundTransparency=1
+mutLabel.RichText=true; mutLabel.Text=formatMutationText(model:GetAttribute("Mutation") or "None")
+mutLabel.Font=Enum.Font.GothamBlack; mutLabel.TextSize=13
+mutLabel.TextStrokeTransparency=0; mutLabel.TextYAlignment=Enum.TextYAlignment.Bottom; mutLabel.Parent=frame
+local nameLabel = Instance.new("TextLabel")
+nameLabel.Size=UDim2.new(1,0,0.5,0); nameLabel.Position=UDim2.new(0,0,0.5,0)
+nameLabel.BackgroundTransparency=1; nameLabel.Text=petName
+nameLabel.Font=Enum.Font.GothamBlack; nameLabel.TextSize=13
+nameLabel.TextColor3=Color3.new(1,1,1); nameLabel.TextStrokeTransparency=0
+nameLabel.TextYAlignment=Enum.TextYAlignment.Top; nameLabel.Parent=frame
+end
+
+local function checkForRarePet(model)
+if not Animals or isPlayerBase(model) then return end
+for _, petName in ipairs(rarePets) do
+if model.Name==petName or string.find(model.Name, petName) then
+createNameTag(model, petName); return
+end
+end
+end
+
+local function startESP()
+local plots = workspace:FindFirstChild("Plots")
+if plots then
+for _, plot in ipairs(plots:GetDescendants()) do
+if plot:IsA("Model") then checkForRarePet(plot) end
+end
+end
+espBrainrotConnections.added = workspace.DescendantAdded:Connect(function(obj)
+if not espBrainrotEnabled then return end
+if obj:IsA("Model") then task.wait(0.2); checkForRarePet(obj) end
+end)
+end
+
+initializeESP()
+local function enableBrainrotESP() espBrainrotEnabled=true; startESP() end
+local function disableBrainrotESP()
+espBrainrotEnabled=false
+for _, obj in ipairs(workspace:GetDescendants()) do
+if obj.Name=="PetNameTag" then obj:Destroy() end
+end
+end
+
+-- PLAYER ESP
+local function createPlayerESP(player)
+if player==LocalPlayer then return end
+local char = player.Character; if not char then return end
+local hrp = char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+if PlayerESPData[player] then
+for _, esp in pairs(PlayerESPData[player]) do if esp and esp.Parent then esp:Destroy() end end
+end
+PlayerESPData[player] = {}
+local hl = Instance.new("Highlight")
+hl.Name="ESP_FullBody"; hl.Adornee=char
+hl.FillColor=Color3.fromRGB(150,150,200); hl.FillTransparency=0.6
+hl.OutlineColor=THEME.glow; hl.OutlineTransparency=0
+hl.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent=hrp
+table.insert(PlayerESPData[player], hl)
+local bb = Instance.new("BillboardGui")
+bb.Name="ESP_Username"; bb.Adornee=hrp; bb.Size=UDim2.new(0,140,0,25)
+bb.StudsOffset=Vector3.new(0,2.5,0); bb.AlwaysOnTop=true; bb.Parent=hrp
+local frame = Instance.new("Frame"); frame.Size=UDim2.new(1,0,1,0)
+frame.BackgroundTransparency=1; frame.Parent=bb
+local lbl = Instance.new("TextLabel")
+lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1; lbl.Text=player.Name
+lbl.Font=Enum.Font.GothamBlack; lbl.TextSize=13; lbl.TextColor3=THEME.text
+lbl.TextStrokeTransparency=0; lbl.TextScaled=true; lbl.Parent=frame
+table.insert(PlayerESPData[player], bb)
+end
+
+function startPlayerESP()
+for _, p in pairs(Players:GetPlayers()) do if p~=LocalPlayer then createPlayerESP(p) end end
+PlayerESPConnections.PlayerAdded = Players.PlayerAdded:Connect(function(p)
+p.CharacterAdded:Connect(function() task.wait(0.5); createPlayerESP(p) end)
+end)
+PlayerESPConnections.CharacterAdded = LocalPlayer.CharacterAdded:Connect(function()
+task.wait(1)
+for _, p in pairs(Players:GetPlayers()) do if p~=LocalPlayer then createPlayerESP(p) end end
+end)
+end
+
+function stopPlayerESP()
+for _, conn in pairs(PlayerESPConnections) do if conn then conn:Disconnect() end end
+PlayerESPConnections = {}
+for _, espData in pairs(PlayerESPData) do
+for _, esp in pairs(espData) do if esp and esp.Parent then esp:Destroy() end end
+end
+PlayerESPData = {}
+end
+
+-- INSTA GRAB SYSTEM
+local ISTConnections = {}
+local instaGrabEnabled = false
+local instaRootPart = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+local instaHumanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid")
+LocalPlayer.CharacterAdded:Connect(function(char)
+instaRootPart = char:WaitForChild("HumanoidRootPart")
+instaHumanoid = char:WaitForChild("Humanoid")
+end)
+
+local function instaGetPos(prompt)
+local p = prompt.Parent
+if p:IsA("BasePart") then return p.Position end
+if p:IsA("Model") then local prim=p.PrimaryPart or p:FindFirstChildWhichIsA("BasePart"); return prim and prim.Position end
+if p:IsA("Attachment") then return p.WorldPosition end
+local part = p:FindFirstChildWhichIsA("BasePart",true); return part and part.Position
+end
+
+local function instaFindNearestStealPrompt()
+if not instaRootPart then return nil end
+local plots = workspace:FindFirstChild("Plots"); if not plots then return nil end
+local myPos = instaRootPart.Position
+local nearest, nearestDist = nil, math.huge
+for _, plot in ipairs(plots:GetChildren()) do
+for _, obj in ipairs(plot:GetDescendants()) do
+if obj:IsA("ProximityPrompt") and obj.Enabled and obj.ActionText=="Steal" then
+local pos = instaGetPos(obj)
+if pos then
+local dist = (myPos-pos).Magnitude
+if dist<=obj.MaxActivationDistance and dist<nearestDist then
+nearest=obj; nearestDist=dist
+end
+end
+end
+end
+end
+return nearest
+end
+
+local function instaFirePrompt(prompt)
+if not prompt then return end
+task.spawn(function()
+pcall(function()
+fireproximityprompt(prompt, 10000)
+prompt:InputHoldBegin(); task.wait(0.04); prompt:InputHoldEnd()
+end)
+end)
+end
+
+task.spawn(function()
+while _G.ZenoHubAlive do
+if instaGrabEnabled and instaHumanoid and instaHumanoid.Health>0 and instaHumanoid.WalkSpeed>29 then
+local nearest = instaFindNearestStealPrompt()
+if nearest then
+local bp = LocalPlayer:FindFirstChild("Backpack")
+local char = LocalPlayer.Character
+local potion = bp and bp:FindFirstChild("Giant Potion")
+if potion and char then
+local hum = char:FindFirstChildOfClass("Humanoid")
+if hum then potion.Parent=char; potion:Activate(); task.wait(0.05) end
+end
+task.wait(0.07); instaFirePrompt(nearest)
+end
+end
+task.wait(0.3)
+end
+end)
+
+-- UNLOCK BASE
+local unlockBaseUI = nil
+
+local function isOwnPlot(obj)
+local plots = workspace:FindFirstChild("Plots"); if not plots then return false end
+for _, plot in ipairs(plots:GetChildren()) do
+local isOwned = plot.Name==LocalPlayer.Name
+if not isOwned then
+local ov = plot:FindFirstChild("Owner")
+if ov and ov.Value==LocalPlayer.Name then isOwned=true end
+end
+if isOwned and obj:IsDescendantOf(plot) then return true end
+end
+return false
+end
+
+local function isNearOtherPlayer(part, yLevel, Y_THRESHOLD)
+for _, player in ipairs(Players:GetPlayers()) do
+if player~=LocalPlayer then
+local char = player.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if hrp and math.abs(hrp.Position.Y-yLevel)<=Y_THRESHOLD and (hrp.Position-part.Position).Magnitude<=60 then
+return true
+end
+end
+end
+return false
+end
+
+local function triggerClosestUnlock(yLevel, maxY)
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+local playerY = yLevel or hrp.Position.Y; local Y_THRESHOLD = 5
+local bestPrompt, shortestDist = nil, math.huge
+local fallback, fallbackDist = nil, math.huge
+local plots = workspace:FindFirstChild("Plots"); if not plots then return end
+for _, obj in ipairs(plots:GetDescendants()) do
+if obj:IsA("ProximityPrompt") and obj.Enabled and not isOwnPlot(obj) then
+local part = obj.Parent
+if part and part:IsA("BasePart") and (not maxY or part.Position.Y<=maxY) then
+local dist = (hrp.Position-part.Position).Magnitude
+if math.abs(playerY-part.Position.Y)<=Y_THRESHOLD then
+if isNearOtherPlayer(part, playerY, Y_THRESHOLD) then
+if dist<shortestDist then shortestDist=dist; bestPrompt=obj end
+elseif bestPrompt==nil and dist<fallbackDist then
+fallbackDist=dist; fallback=obj
+end
+end
+end
+end
+end
+local tp = bestPrompt or fallback
+if tp then
+local orig = tp.MaxActivationDistance; tp.MaxActivationDistance=9999
+if fireproximityprompt then fireproximityprompt(tp)
+else tp:InputBegan(Enum.UserInputType.MouseButton1); task.wait(0.05); tp:InputEnded(Enum.UserInputType.MouseButton1) end
+task.delay(0.2, function() tp.MaxActivationDistance=orig end)
+end
+end
+
+function createUnlockBaseUI()
+if unlockBaseUI then unlockBaseUI:Destroy(); unlockBaseUI=nil end
+local gui = Instance.new("ScreenGui"); gui.Name="UnlockBaseUI"
+gui.ResetOnSpawn=false; gui.DisplayOrder=1001; gui.Parent=LocalPlayer.PlayerGui
+local frame = Instance.new("Frame"); frame.Size=UDim2.new(0,220,0,75)
+frame.Position=UDim2.new(0.5,-110,0.85,0); frame.BackgroundColor3=THEME.bg
+frame.BorderSizePixel=0; frame.Active=true; frame.Parent=gui
+applyEclipseFrame(frame, 12)
+local header = Instance.new("Frame",frame); header.Size=UDim2.new(1,0,0,28); header.BackgroundTransparency=1
+local dragging2,dragStart2,startPos2 = false,nil,nil
+header.InputBegan:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+dragging2=true; dragStart2=input.Position; startPos2=frame.Position
+end
+end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+if dragging2 and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+local delta=input.Position-dragStart2
+frame.Position=UDim2.new(startPos2.X.Scale,startPos2.X.Offset+delta.X,startPos2.Y.Scale,startPos2.Y.Offset+delta.Y)
+end
+end)
+local title = Instance.new("TextLabel",header)
+title.Size=UDim2.new(1,-10,1,0); title.Position=UDim2.new(0,10,0,0)
+title.BackgroundTransparency=1; title.Text="UNLOCK BASE"
+title.Font=Enum.Font.GothamBold; title.TextSize=12; title.TextColor3=THEME.text
+title.TextXAlignment=Enum.TextXAlignment.Left
+local container = Instance.new("Frame",frame)
+container.Size=UDim2.new(1,-16,0,32); container.Position=UDim2.new(0,8,0,32)
+container.BackgroundTransparency=1
+local grid = Instance.new("UIGridLayout",container)
+grid.CellSize=UDim2.new(0.3,0,0.9,0); grid.CellPadding=UDim2.new(0.04,0,0,0); grid.FillDirectionMaxCells=3
+local floors = {{yLevel=-2,maxY=19},{yLevel=15},{yLevel=32}}
+for i=1,3 do
+local btn = Instance.new("TextButton"); btn.Parent=container
+btn.BackgroundColor3=THEME.surface; btn.Text=tostring(i)
+btn.Font=Enum.Font.GothamBold; btn.TextSize=13; btn.TextColor3=THEME.text
+addCorner(btn,8); local s=addStroke(btn,THEME.accentDim,1)
+btn.MouseEnter:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.cardHover},TWEEN_FAST); eclipseTween(s,{Color=THEME.accent},TWEEN_FAST) end)
+btn.MouseLeave:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.surface},TWEEN_NORMAL); eclipseTween(s,{Color=THEME.accentDim},TWEEN_NORMAL) end)
+btn.MouseButton1Click:Connect(function()
+local f=floors[i]; triggerClosestUnlock(f.yLevel,f.maxY)
+eclipseTween(btn,{BackgroundColor3=THEME.accent},TWEEN_FAST)
+task.delay(0.15,function() eclipseTween(btn,{BackgroundColor3=THEME.surface},TWEEN_NORMAL) end)
+end)
+end
+unlockBaseUI=gui; return gui
+end
+
+ToggleHandlers.unlock_base_ui = function(state)
+if state then unlockBaseUI=createUnlockBaseUI()
+else if unlockBaseUI then unlockBaseUI:Destroy(); unlockBaseUI=nil end end
+end
+
+ToggleHandlers.player_esp_full = function(state)
+PlayerESPEnabled=state
+if state then startPlayerESP() else stopPlayerESP() end
+end
+
+-- X-RAY
+do
+local Xray={isOn=false,cache={}}
+local function findDecParts()
+local parts={}
+for _,plots in ipairs(workspace:GetChildren()) do
+if plots:IsA("Folder") and plots.Name=="Plots" then
+for _,model in ipairs(plots:GetChildren()) do
+if model:IsA("Model") then
+local dec=model:FindFirstChild("Decorations")
+if dec then for _,p in ipairs(dec:GetDescendants()) do if p:IsA("BasePart") then table.insert(parts,p) end end end
+end
+end
+end
+end
+return parts
+end
+ToggleHandlers.x_ray = function(state)
+if state then
+for _,part in ipairs(findDecParts()) do
+if not Xray.cache[part] then Xray.cache[part]=part.Transparency end
+part.Transparency=0.8
+end
+Xray.isOn=true
+else
+for part,orig in pairs(Xray.cache) do if part and part.Parent then part.Transparency=orig end end
+Xray.isOn=false
+end
+end
+end
+
+-- FPS BOOST
+do
+local FPS={connections={}}
+local Lighting=game:GetService("Lighting")
+local function strip(obj)
+if obj:IsA("BasePart") then obj.Material=Enum.Material.SmoothPlastic; obj.Reflectance=0; obj.CastShadow=false
+elseif obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("ParticleEmitter") or obj:IsA("Trail") then obj:Destroy() end
+end
+ToggleHandlers.fps_boost = function(state)
+if state then
+Lighting.GlobalShadows=false; Lighting.FogEnd=1e6; Lighting.Brightness=1
+Lighting.EnvironmentDiffuseScale=0; Lighting.EnvironmentSpecularScale=0
+for _,v in ipairs(Lighting:GetChildren()) do
+if v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("SunRaysEffect") or v:IsA("PostEffect") or v:IsA("Atmosphere") then v:Destroy() end
+end
+for _,obj in ipairs(workspace:GetDescendants()) do strip(obj) end
+FPS.connections.desc=workspace.DescendantAdded:Connect(function(obj) strip(obj) end)
+else
+for _,conn in pairs(FPS.connections) do if conn then conn:Disconnect() end end
+FPS.connections={}
+end
+end
+end
+
+-- REMOVE ANIMATIONS
+do
+local AR={connections={}}
+local function handleAnimator(animator)
+local model=animator:FindFirstAncestorOfClass("Model")
+if model and Players.LocalPlayer.Character==model then return end
+for _,track in ipairs(animator:GetPlayingAnimationTracks()) do track:Stop(0) end
+local conn=animator.AnimationPlayed:Connect(function(track) track:Stop(0) end)
+table.insert(AR.connections,conn)
+end
+ToggleHandlers.remove_animations = function(state)
+if state then
+for _,obj in ipairs(workspace:GetDescendants()) do if obj:IsA("Animator") then handleAnimator(obj) end end
+AR.connections.desc=workspace.DescendantAdded:Connect(function(obj) if obj:IsA("Animator") then handleAnimator(obj) end end)
+else
+for _,conn in pairs(AR.connections) do if conn then conn:Disconnect() end end
+AR.connections={}
+end
+end
+end
+
+-- SUBSPACE MINE ESP
+do
+local mineESPData={}; Config.SubspaceMineESP=false
+local function getMineOwner(n)
+local o=n:match("SubspaceTripmine(.+)"); if not o then return "Unknown" end
+local fp=Players:FindFirstChild(o); return fp and fp.DisplayName or o
+end
+local function createMineESP(mine)
+local sb=Instance.new("SelectionBox"); sb.Name="ESP_Hitbox"; sb.Adornee=mine
+sb.Color3=THEME.accent; sb.LineThickness=0.05; sb.Parent=mine
+local bb=Instance.new("BillboardGui"); bb.Name="ESP_Label"; bb.Adornee=mine
+bb.Size=UDim2.new(0,250,0,50); bb.StudsOffset=Vector3.new(0,2.5,0); bb.AlwaysOnTop=true; bb.Parent=mine
+local tl=Instance.new("TextLabel"); tl.Size=UDim2.new(1,0,1,0); tl.BackgroundTransparency=1
+tl.Text=getMineOwner(mine.Name).."'s Subspace Mine"; tl.TextColor3=THEME.accent
+tl.TextStrokeTransparency=0; tl.Font=Enum.Font.GothamBold; tl.TextSize=16; tl.Parent=bb
+return {selectionBox=sb,billboardGui=bb,mine=mine}
+end
+local function clearMineESP()
+for _,d in pairs(mineESPData) do if d.selectionBox then d.selectionBox:Destroy() end; if d.billboardGui then d.billboardGui:Destroy() end end
+table.clear(mineESPData)
+end
+local function refreshMineESP()
+if not Config.SubspaceMineESP then clearMineESP(); return end
+local tf=workspace:FindFirstChild("ToolsAdds"); if not tf then return end
+local cur={}
+for _,obj in pairs(tf:GetChildren()) do
+if obj:IsA("BasePart") and obj.Name:match("^SubspaceTripmine") then
+cur[obj]=true; if not mineESPData[obj] then mineESPData[obj]=createMineESP(obj) end
+end
+end
+for mo,d in pairs(mineESPData) do
+if not cur[mo] or not mo.Parent then
+if d.selectionBox then d.selectionBox:Destroy() end; if d.billboardGui then d.billboardGui:Destroy() end
+mineESPData[mo]=nil
+end
+end
+end
+RunService.Heartbeat:Connect(function() if Config.SubspaceMineESP then refreshMineESP() end end)
+ToggleHandlers.subspace_mine_esp = function(state) Config.SubspaceMineESP=state; if not state then clearMineESP() end end
+end
+
+-- BASE TIMER ESP
+do
+local plotsFolder=workspace:FindFirstChild("Plots"); local baseEspInst={}; Config.BaseTimerESP=false
+local function createBaseESP(plot,mainPart)
+if baseEspInst[plot] then baseEspInst[plot]:Destroy() end
+local bb=Instance.new("BillboardGui"); bb.Name="BaseTimerESP"; bb.Size=UDim2.new(0,60,0,25)
+bb.StudsOffset=Vector3.new(0,5,0); bb.AlwaysOnTop=true; bb.Adornee=mainPart; bb.MaxDistance=1000; bb.Parent=plot
+local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1
+lbl.TextSize=17; lbl.Font=Enum.Font.GothamBlack; lbl.TextColor3=THEME.text
+lbl.TextStrokeTransparency=0; lbl.Parent=bb; baseEspInst[plot]=bb; return bb
+end
+local function clearBaseESP() for _,g in pairs(baseEspInst) do if g then g:Destroy() end end; table.clear(baseEspInst) end
+local function updateBaseESP()
+if not Config.BaseTimerESP then clearBaseESP(); return end
+if not plotsFolder then return end
+for _,plot in ipairs(plotsFolder:GetChildren()) do
+local purchases=plot:FindFirstChild("Purchases"); local plotBlock=purchases and purchases:FindFirstChild("PlotBlock")
+local mainPart=plotBlock and plotBlock:FindFirstChild("Main")
+local timeLabel=mainPart and mainPart:FindFirstChild("BillboardGui") and mainPart.BillboardGui:FindFirstChild("RemainingTime")
+if timeLabel and mainPart then
+local bb=baseEspInst[plot] or createBaseESP(plot,mainPart)
+local lbl=bb:FindFirstChildWhichIsA("TextLabel"); if lbl then lbl.Text=timeLabel.Text end
+elseif baseEspInst[plot] then baseEspInst[plot]:Destroy(); baseEspInst[plot]=nil end
+end
+end
+RunService.Heartbeat:Connect(function() if Config.BaseTimerESP then updateBaseESP() end end)
+ToggleHandlers.base_timer_esp = function(state) Config.BaseTimerESP=state; if not state then clearBaseESP() end end
+end
+
+-- AUTO KICK ON STEAL
+do
+local enabled=false; local conns={}
+local function hasSteal(text) return typeof(text)=="string" and string.find(string.lower(text),"you stole",1,true)~=nil end
+local function extractItem(text)
+if typeof(text)~="string" then return "Unknown" end
+local item=text:match("[Yy]ou stole%s*(.+)"); if not item then return "Unknown" end
+return item:gsub("<[^>]->",""):gsub("^%s+",""):gsub("%s+$","")
+end
+local function watchTextObject(obj)
+if not obj or not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
+local function check()
+if not enabled then return end
+if hasSteal(obj.Text) then pcall(function() game.Players.LocalPlayer:Kick("Taxed | You Stole "..extractItem(obj.Text)) end) end
+end
+pcall(check)
+local conn=obj:GetPropertyChangedSignal("Text"):Connect(function() pcall(check) end)
+table.insert(conns,conn)
+end
+local function startAutoKick()
+for _,c in ipairs(conns) do if c then c:Disconnect() end end; table.clear(conns)
+local pg=game.Players.LocalPlayer:WaitForChild("PlayerGui")
+for _,obj in ipairs(pg:GetDescendants()) do watchTextObject(obj) end
+local c=pg.DescendantAdded:Connect(function(desc) pcall(function() watchTextObject(desc) end) end)
+table.insert(conns,c)
+end
+ToggleHandlers.auto_kick_steal = function(state)
+enabled=state
+if state then startAutoKick() else for _,c in ipairs(conns) do if c then c:Disconnect() end end; table.clear(conns) end
+end
+end
+
+-- ANTI TURRET
+do
+local sentryEnabled=false; local sentryConn
+ToggleHandlers.anti_turret = function(state)
+sentryEnabled=state
+if state then
+if sentryConn then sentryConn:Disconnect() end
+sentryConn=workspace.DescendantAdded:Connect(function(desc)
+if not sentryEnabled then return end
+if not (desc:IsA("Model") or desc:IsA("BasePart")) then return end
+if not string.find(desc.Name:lower(),"sentry") then return end
+local char=LocalPlayer.Character; if not char or not char:FindFirstChild("HumanoidRootPart") then return end
+local hrp=char.HumanoidRootPart
+for _,p in pairs(Players:GetPlayers()) do
+if p.Character and desc:IsDescendantOf(p.Character) and p==LocalPlayer then return end
+end
+task.wait(4.1); if not desc.Parent or not sentryEnabled then return end
+local backpack=LocalPlayer:FindFirstChild("Backpack")
+local batTool=backpack and backpack:FindFirstChild("Bat") or char:FindFirstChild("Bat")
+if not batTool then
+for _,obj in ipairs(workspace:GetDescendants()) do
+if obj:IsA("Tool") and obj.Name=="Bat" then obj.Parent=backpack; batTool=obj; break end
+end
+end
+if not batTool then return end
+local hum=char:FindFirstChildOfClass("Humanoid")
+if batTool.Parent==backpack and hum then hum:EquipTool(batTool); task.wait(0.25) end
+if desc:IsA("Model") and desc.PrimaryPart then desc:SetPrimaryPartCFrame(hrp.CFrame+hrp.CFrame.LookVector*3.5+Vector3.new(0,1.2,0))
+elseif desc:IsA("BasePart") then desc.CFrame=hrp.CFrame+hrp.CFrame.LookVector*3.5+Vector3.new(0,1.2,0) end
+if batTool.Parent==char then batTool:Activate() end
+local hits=0
+while sentryEnabled and desc.Parent and hits<5 do task.wait(0.12); if desc.Parent then batTool:Activate(); hits+=1 end end
+task.wait(0.1); if batTool.Parent==char then batTool.Parent=backpack end
+end)
+else if sentryConn then sentryConn:Disconnect(); sentryConn=nil end end
+end
+end
+
+-- INFINITE JUMP
+do
+local enabled=false; local jumpConn,fallConn
+ToggleHandlers.infinite_jump = function(state)
+enabled=state
+if state then
+if jumpConn then jumpConn:Disconnect() end; if fallConn then fallConn:Disconnect() end
+fallConn=RunService.Heartbeat:Connect(function()
+if not enabled then return end
+local char=LocalPlayer.Character; if not char then return end
+local hrp=char:FindFirstChild("HumanoidRootPart")
+if hrp and hrp.Velocity.Y<-80 then hrp.Velocity=Vector3.new(hrp.Velocity.X,-80,hrp.Velocity.Z) end
+end)
+jumpConn=UIS.JumpRequest:Connect(function()
+if not enabled then return end
+local char=LocalPlayer.Character; if not char then return end
+local hrp=char:FindFirstChild("HumanoidRootPart")
+if hrp then hrp.Velocity=Vector3.new(hrp.Velocity.X,80,hrp.Velocity.Z) end
+end)
+else
+if jumpConn then jumpConn:Disconnect(); jumpConn=nil end
+if fallConn then fallConn:Disconnect(); fallConn=nil end
+end
+end
+end
+
+-- ANTI RAGDOLL
+local antiRagdollEnabled=false; local antiRagdollConnection=nil
+local function startAntiRagdoll()
+if antiRagdollConnection then return end
+antiRagdollConnection=RunService.Heartbeat:Connect(function()
+if not antiRagdollEnabled then return end
+local char=LocalPlayer.Character; if not char then return end
+local root=char:FindFirstChild("HumanoidRootPart"); local hum=char:FindFirstChildOfClass("Humanoid")
+if hum then
+local st=hum:GetState()
+if st==Enum.HumanoidStateType.Physics or st==Enum.HumanoidStateType.Ragdoll or st==Enum.HumanoidStateType.FallingDown then
+hum:ChangeState(Enum.HumanoidStateType.Running); workspace.CurrentCamera.CameraSubject=hum
+if root then root.Velocity=Vector3.new(0,0,0); root.RotVelocity=Vector3.new(0,0,0) end
+end
+end
+for _,obj in ipairs(char:GetDescendants()) do if obj:IsA("Motor6D") and not obj.Enabled then obj.Enabled=true end end
+end)
+end
+local function stopAntiRagdoll()
+if antiRagdollConnection then antiRagdollConnection:Disconnect(); antiRagdollConnection=nil end
+end
+ToggleHandlers.anti_ragdoll = function(state)
+antiRagdollEnabled=state; Config.toggles["anti_ragdoll"]=state; saveConfig()
+if state then startAntiRagdoll() else stopAntiRagdoll() end
+end
+
+-- AUTO RESET ON BALLOON
+local AutoResetBalloonEnabled=false; local InstantResetEnabled=false; local balloonGuiConns={}
+local function equipCarpetFast()
+local char=LocalPlayer.Character; local bp=LocalPlayer:FindFirstChild("Backpack")
+local hum=char and char:FindFirstChildOfClass("Humanoid"); if not char or not bp or not hum then return end
+local carpet=bp:FindFirstChild("Flying Carpet") or char:FindFirstChild("Flying Carpet")
+if carpet and carpet.Parent~=char then hum:EquipTool(carpet) end
+end
+local function balloonInstantLaunch()
+local hrp=LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+equipCarpetFast(); hrp.AssemblyLinearVelocity=Vector3.new(0,6767676767,0)
+end
+local function checkBalloonText(text)
+if AutoResetBalloonEnabled and typeof(text)=="string" and string.lower(text):find('ran "balloon" on you!')~=nil then
+local hrp=LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+if hrp then equipCarpetFast(); hrp.AssemblyLinearVelocity=Vector3.new(0,6767676767,0) end
+end
+end
+local function scanBalloonGuiObjects(parent)
+for _,obj in ipairs(parent:GetDescendants()) do
+if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+checkBalloonText(obj.Text)
+local conn=obj:GetPropertyChangedSignal("Text"):Connect(function() checkBalloonText(obj.Text) end)
+table.insert(balloonGuiConns,conn)
+end
+end
+end
+local balloonChildConn=nil
+local function startAutoResetBalloon()
+for _,c in ipairs(balloonGuiConns) do pcall(function() c:Disconnect() end) end; balloonGuiConns={}
+if balloonChildConn then pcall(function() balloonChildConn:Disconnect() end) end
+local pg=LocalPlayer:WaitForChild("PlayerGui")
+for _,gui in ipairs(pg:GetChildren()) do
+scanBalloonGuiObjects(gui)
+local c=gui.DescendantAdded:Connect(function(desc)
+if desc:IsA("TextLabel") or desc:IsA("TextButton") or desc:IsA("TextBox") then
+checkBalloonText(desc.Text)
+local tc=desc:GetPropertyChangedSignal("Text"):Connect(function() checkBalloonText(desc.Text) end)
+table.insert(balloonGuiConns,tc)
+end
+end); table.insert(balloonGuiConns,c)
+end
+balloonChildConn=pg.ChildAdded:Connect(function(gui) scanBalloonGuiObjects(gui) end)
+end
+ToggleHandlers.auto_reset_balloon = function(state)
+AutoResetBalloonEnabled=state
+if state then startAutoResetBalloon()
+else
+for _,c in ipairs(balloonGuiConns) do pcall(function() c:Disconnect() end) end; balloonGuiConns={}
+if balloonChildConn then pcall(function() balloonChildConn:Disconnect() end); balloonChildConn=nil end
+end
+end
+
+-- CARPET TP
+local function carpetTpNextBase()
+local MyPlot=findPlayerBase(); if not MyPlot then return end
+local char=LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local hrp=char:WaitForChild("HumanoidRootPart")
+for _,tool in pairs(char:GetChildren()) do if tool:IsA("Tool") then tool.Parent=LocalPlayer.Backpack end end
+local carpet=LocalPlayer.Backpack:FindFirstChild("Flying Carpet"); if carpet then carpet.Parent=char end
+hrp.CFrame=MyPlot.Spawn.CFrame; task.wait(0.1)
+if MyPlot:GetAttribute("Order")==2 then hrp.CFrame=CFrame.new(-348.617157,-6.603045,113.494453)
+elseif MyPlot:GetAttribute("Order")==1 then hrp.CFrame=CFrame.new(-350.810242,-6.537249,6.641876) end
+end
+
+-- FRIENDS ESP
+local function startFriendsESP()
+task.spawn(function()
+task.wait(2)
+local function upd(prompt)
+if not FriendsESPEnabled then return end
+local parent=prompt.Parent; if not parent or not parent:IsA("BasePart") then return end
+for _,c in ipairs(parent:GetChildren()) do if c.Name=="FriendInd" then c:Destroy() end end
+local text=string.lower(prompt.ObjectText or ""); if not string.find(text,"friends") then return end
+local isAllowed=(text=="allow friends")
+local bb=Instance.new("BillboardGui"); bb.Name="FriendInd"; bb.Size=UDim2.new(0,140,0,35)
+bb.AlwaysOnTop=true; bb.ExtentsOffset=Vector3.new(0,2,0); bb.Parent=parent
+local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,0,1,0); lbl.BackgroundTransparency=1
+lbl.Font=Enum.Font.GothamBlack; lbl.TextSize=14; lbl.TextStrokeTransparency=0.5
+lbl.Text=isAllowed and "Disallowed" or "Allowed"
+lbl.TextColor3=isAllowed and Color3.fromRGB(200,200,220) or Color3.fromRGB(100,220,100)
+lbl.Parent=bb
+end
+for _,o in ipairs(workspace:GetDescendants()) do
+if o:IsA("ProximityPrompt") then
+upd(o); local conn=o:GetPropertyChangedSignal("ObjectText"):Connect(function() upd(o) end)
+table.insert(FriendsESPConnections,conn)
+end
+end
+local conn=workspace.DescendantAdded:Connect(function(o)
+if not FriendsESPEnabled then return end
+if o:IsA("ProximityPrompt") then
+task.wait(0.1); upd(o)
+local c=o:GetPropertyChangedSignal("ObjectText"):Connect(function() upd(o) end)
+table.insert(FriendsESPConnections,c)
+end
+end); table.insert(FriendsESPConnections,conn)
+end)
+end
+local function stopFriendsESP()
+for _,conn in ipairs(FriendsESPConnections) do if conn then conn:Disconnect() end end
+table.clear(FriendsESPConnections)
+for _,v in ipairs(workspace:GetDescendants()) do if v.Name=="FriendInd" then v:Destroy() end end
+end
+
+-- FIRE ALL PANELS
+local function fireAllPanels()
+local plots=workspace:FindFirstChild("Plots"); if not plots then return 0 end
+local count=0
+for _,plot in ipairs(plots:GetChildren()) do
+local fp=plot:FindFirstChild("FriendPanel",true)
+if fp then local main=fp:FindFirstChild("Main"); if main then
+for _,obj in ipairs(main:GetDescendants()) do if obj:IsA("ProximityPrompt") then fireproximityprompt(obj); count+=1 end end
+end end
+end
+return count
+end
+
+-- INTRUDER ALARM
+local alarmEnabled=false; local alarmConnection=nil
+local sg=Instance.new("ScreenGui"); sg.Name="IntruderAlarm"; sg.ResetOnSpawn=false; sg.Parent=LocalPlayer:WaitForChild("PlayerGui")
+local notifLbl=Instance.new("TextLabel"); notifLbl.AnchorPoint=Vector2.new(0.5,1)
+notifLbl.Position=UDim2.new(0.5,0,0.92,0); notifLbl.Size=UDim2.new(0,600,0,80)
+notifLbl.BackgroundTransparency=1; notifLbl.TextColor3=THEME.accent; notifLbl.TextSize=26
+notifLbl.Font=Enum.Font.GothamBold; notifLbl.TextWrapped=true
+notifLbl.TextStrokeTransparency=0.3; notifLbl.Visible=false; notifLbl.Parent=sg
+
+local function getStealHitbox()
+local plots=workspace:FindFirstChild("Plots"); if not plots then return nil end
+for _,plot in ipairs(plots:GetChildren()) do
+local sign=plot:FindFirstChild("PlotSign"); if sign then
+local lbl=sign:FindFirstChildWhichIsA("TextLabel",true); if lbl then
+local t=lbl.Text:lower()
+if t:find(LocalPlayer.Name:lower()) or t:find(LocalPlayer.DisplayName:lower()) then
+return plot:FindFirstChild("StealHitbox",true)
+end
+end
+end
+end
+return nil
+end
+
+local function startAlarm()
+if alarmConnection then alarmConnection:Disconnect() end
+alarmConnection=RunService.Heartbeat:Connect(function()
+if not alarmEnabled then notifLbl.Visible=false; return end
+local hitbox=getStealHitbox(); if not hitbox then notifLbl.Visible=false; return end
+local cf=hitbox.CFrame; local size=hitbox.Size; local hx,hz=size.X*0.5,size.Z*0.5
+local intruders={}
+for _,p in ipairs(Players:GetPlayers()) do
+if p~=LocalPlayer then
+local char=p.Character; if char then
+local hrp=char:FindFirstChild("HumanoidRootPart"); if hrp then
+local rel=cf:PointToObjectSpace(hrp.Position)
+if math.abs(rel.X)<=hx and math.abs(rel.Z)<=hz then table.insert(intruders,p.Name) end
+end
+end
+end
+end
+if #intruders>0 then
+notifLbl.Text="⚠️ "..#intruders.." Player"..(#intruders>1 and "s" or "").." in your Base!\n"..table.concat(intruders,", ")
+notifLbl.Visible=true
+else notifLbl.Visible=false end
+end)
+end
+local function stopAlarm()
+if alarmConnection then alarmConnection:Disconnect(); alarmConnection=nil end; notifLbl.Visible=false
+end
+
+-- CLONE ESP
+local cloneEspEnabled=false; local cloneEspConns={}
+local function highlightClone(clone)
+local ex=clone:FindFirstChild("CloneHighlight"); if ex then ex:Destroy() end
+local hl=Instance.new("Highlight"); hl.Name="CloneHighlight"; hl.FillColor=THEME.accentSoft
+hl.OutlineColor=THEME.accent; hl.FillTransparency=0.5; hl.OutlineTransparency=0; hl.Parent=clone
+local head=clone:FindFirstChild("Head"); if head then
+local bb=Instance.new("BillboardGui"); bb.Name="CloneLabel"; bb.Adornee=head
+bb.Size=UDim2.new(0,200,0,50); bb.StudsOffset=Vector3.new(0,3,0); bb.AlwaysOnTop=true; bb.Parent=head
+local tl=Instance.new("TextLabel"); tl.Size=UDim2.new(1,0,1,0); tl.BackgroundTransparency=1
+tl.Text="CLONE"; tl.TextColor3=THEME.accent; tl.TextSize=18; tl.Font=Enum.Font.GothamBold
+tl.TextStrokeTransparency=0; tl.TextStrokeColor3=THEME.accentDim; tl.Parent=bb
+end
+end
+local function clearAllCloneESP()
+for _,obj in ipairs(workspace:GetChildren()) do
+if obj.Name:find("_Clone") and obj:IsA("Model") then
+local hl=obj:FindFirstChild("CloneHighlight"); if hl then hl:Destroy() end
+local head=obj:FindFirstChild("Head"); if head then local cl=head:FindFirstChild("CloneLabel"); if cl then cl:Destroy() end end
+end
+end
+end
+local function startCloneESP()
+clearAllCloneESP()
+cloneEspConns.added=workspace.ChildAdded:Connect(function(child)
+if cloneEspEnabled and child.Name:find("_Clone") and child:IsA("Model") then task.wait(0.1); highlightClone(child) end
+end)
+cloneEspConns.hb=RunService.Heartbeat:Connect(function()
+if not cloneEspEnabled then return end
+for _,obj in ipairs(workspace:GetChildren()) do
+if obj.Name:find("_Clone") and obj:IsA("Model") and not obj:FindFirstChild("CloneHighlight") then highlightClone(obj) end
+end
+end)
+end
+local function stopCloneESP()
+cloneEspEnabled=false
+for _,conn in pairs(cloneEspConns) do if conn then conn:Disconnect() end end; cloneEspConns={}; clearAllCloneESP()
+end
+
+-- ANTI BEE
+local AntiEffects={Enabled=false,Connections={}}
+local effectBlacklist={"BlurEffect","ColorCorrectionEffect","BloomEffect","SunRaysEffect","DepthOfFieldEffect",
+"Atmosphere","Sky","Smoke","ParticleEmitter","Beam","Trail","Highlight","Fire","Sparkles","Explosion","PointLight","SpotLight","SurfaceLight"}
+local function isBlacklistedEffect(obj)
+for _,name in ipairs(effectBlacklist) do if obj:IsA(name) then return true end end; return false
+end
+local function clearEffects()
+local Lighting=game:GetService("Lighting")
+for _,v in pairs(Lighting:GetDescendants()) do if isBlacklistedEffect(v) then pcall(function() v:Destroy() end) end end
+end
+function AntiEffects.Enable()
+if AntiEffects.Enabled then return end; AntiEffects.Enabled=true; clearEffects()
+local Lighting=game:GetService("Lighting")
+local c1=Lighting.DescendantAdded:Connect(function(obj) task.wait(); if AntiEffects.Enabled and isBlacklistedEffect(obj) then pcall(function() obj:Destroy() end) end end)
+local c2=RunService.RenderStepped:Connect(function() if AntiEffects.Enabled and Camera.FieldOfView~=70 then Camera.FieldOfView=70 end end)
+table.insert(AntiEffects.Connections,c1); table.insert(AntiEffects.Connections,c2)
+end
+function AntiEffects.Disable()
+AntiEffects.Enabled=false
+for _,c in ipairs(AntiEffects.Connections) do pcall(function() c:Disconnect() end) end; AntiEffects.Connections={}
+end
+ToggleHandlers.anti_bee = function(state) if state then AntiEffects.Enable() else AntiEffects.Disable() end end
+
+-- GRAPPLE SPEED
+local grappleSpeedConns={}; local GRAPPLE_SPEED=60; local grappleLastAct=0
+local function grappleEquip()
+local char=LocalPlayer.Character; if not char then return end
+local bp=LocalPlayer:FindFirstChild("Backpack"); if not bp then return end
+local gh=bp:FindFirstChild("Grapple Hook") or char:FindFirstChild("Grapple Hook"); if not gh then return end
+if gh.Parent==bp then local hum=char:FindFirstChildOfClass("Humanoid"); if hum then hum:EquipTool(gh) end end
+end
+local function grappleActivate()
+if tick()-grappleLastAct<0.1 then return end
+local char=LocalPlayer.Character; if not char then return end
+local gh=char:FindFirstChild("Grapple Hook"); if gh and gh:IsA("Tool") then
+pcall(function() gh:Activate(); task.wait(0.05); gh:Deactivate(); grappleLastAct=tick() end)
+end
+end
+local function grappleMove()
+local char=LocalPlayer.Character; if not char then return end
+local hrp=char:FindFirstChild("HumanoidRootPart"); local hum=char:FindFirstChildOfClass("Humanoid")
+if not hrp or not hum then return end
+local moveDir=hum.MoveDirection
+if moveDir.Magnitude>0 then
+local vel=moveDir*GRAPPLE_SPEED; hrp.AssemblyLinearVelocity=Vector3.new(vel.X,hrp.AssemblyLinearVelocity.Y,vel.Z)
+end
+end
+local function stopGrappleSpeed()
+for k,conn in pairs(grappleSpeedConns) do if conn then conn:Disconnect() end; grappleSpeedConns[k]=nil end
+local char=LocalPlayer.Character; if char then
+local gh=char:FindFirstChild("Grapple Hook"); if gh and gh:IsA("Tool") then local bp=LocalPlayer:FindFirstChild("Backpack"); if bp then gh.Parent=bp end end
+end
+end
+ToggleHandlers.grapple_speed = function(state)
+if state then
+stopGrappleSpeed()
+grappleSpeedConns.equip=trackConnection(RunService.Heartbeat:Connect(grappleEquip))
+grappleSpeedConns.activate=trackConnection(RunService.Heartbeat:Connect(grappleActivate))
+grappleSpeedConns.movement=trackConnection(RunService.Heartbeat:Connect(grappleMove))
+grappleSpeedConns.respawn=trackConnection(LocalPlayer.CharacterAdded:Connect(function()
+task.wait(0.5); if Toggles["grapple_speed"] then stopGrappleSpeed()
+grappleSpeedConns.equip=trackConnection(RunService.Heartbeat:Connect(grappleEquip))
+grappleSpeedConns.activate=trackConnection(RunService.Heartbeat:Connect(grappleActivate))
+grappleSpeedConns.movement=trackConnection(RunService.Heartbeat:Connect(grappleMove))
+end
+end))
+else stopGrappleSpeed() end
+end
+
+-- REMAINING HANDLERS
+ToggleHandlers.player_esp = function(state)
+FriendsESPEnabled=state; if state then startFriendsESP() else stopFriendsESP() end
+end
+ToggleHandlers.clone_esp = function(state)
+cloneEspEnabled=state; if state then startCloneESP() else stopCloneESP() end
+end
+ToggleHandlers.intruder_alarm = function(state)
+alarmEnabled=state; if state then startAlarm() else stopAlarm() end
+end
+ToggleHandlers.brainrot_esp = function(state)
+if state then enableBrainrotESP() else disableBrainrotESP() end
+end
+local autoGrabberEnabled=false
+ToggleHandlers.auto_grabber = function(state)
+autoGrabberEnabled=state
+if state then task.spawn(function()
+while autoGrabberEnabled and _G.ZenoHubAlive do
+local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid")
+if hum and hum.Health>0 then local n=instaFindNearestStealPrompt(); if n then task.wait(0.07); instaFirePrompt(n) end end
+task.wait(0.3)
+end
+end) end
+end
+local AutoGiantPotion=false
+ToggleHandlers.auto_giant_potion = function(state) AutoGiantPotion=state end
+ToggleHandlers.auto_giant_potion_speed = function(state)
+if state then
+local char=LocalPlayer.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart")
+local hum=char and char:FindFirstChildOfClass("Humanoid")
+if hum and hrp then RunService.Heartbeat:Connect(function()
+if not Toggles["auto_giant_potion_speed"] then return end
+local md=hum.MoveDirection
+if md.Magnitude>0 then hrp.AssemblyLinearVelocity=Vector3.new(md.X*34,hrp.AssemblyLinearVelocity.Y,md.Z*34) end
+end) end
+end
+end
+ToggleHandlers.allow_friends = function(state) if state then fireAllPanels() end end
+
+-- FORWARD DECLARE setToggleVisual (needed by instant_reset / carpet handlers)
+local setToggleVisual -- defined later in initUI
+
+ToggleHandlers.instant_grab_v1 = function(state)
+instaGrabEnabled=state
+if state then pcall(function() OpenEclipseSemiUI() end)
+else
+_G.InstantStealRunning=false
+for _,conn in pairs(ISTConnections) do if conn then pcall(function() conn:Disconnect() end) end end
+ISTConnections={}
+pcall(function() local g=LocalPlayer.PlayerGui:FindFirstChild("EclipseSemiTP"); if g then g:Destroy() end end)
+end
+end
+ToggleHandlers.instant_reset = function(state)
+if state then
+balloonInstantLaunch()
+task.defer(function()
+Toggles["instant_reset"]=false; Config.toggles["instant_reset"]=false
+if setToggleVisual then pcall(setToggleVisual,"instant_reset",false) end; saveConfig()
+end)
+end
+InstantResetEnabled=state
+end
+ToggleHandlers.carpet_tp_base = function(state)
+if state then
+carpetTpNextBase()
+task.defer(function()
+Toggles["carpet_tp_base"]=false; Config.toggles["carpet_tp_base"]=false
+if setToggleVisual then pcall(setToggleVisual,"carpet_tp_base",false) end; saveConfig()
+end)
+end
+end
+
+-- ═══════════════ ECLIPSE SEMI UI (replaces Instant Steal TP) ═══════════════
+function OpenEclipseSemiUI()
+for _,conn in pairs(ISTConnections) do if conn then conn:Disconnect() end end; ISTConnections={}
+_G.InstantStealRunning=true
+local playerGui=LocalPlayer:WaitForChild("PlayerGui")
+pcall(function() local ex=playerGui:FindFirstChild("EclipseSemiTP"); if ex then ex:Destroy() end end)
+
+local screenGui=Instance.new("ScreenGui"); screenGui.Name="EclipseSemiTP"
+screenGui.ResetOnSpawn=false; screenGui.ZIndexBehavior=Enum.ZIndexBehavior.Global; screenGui.Parent=playerGui
+
+local main=Instance.new("Frame"); main.Name="Main"; main.Size=UDim2.new(0,260,0,270)
+main.Active=true; main.Position=_G.savedPos or UDim2.new(0.5,-130,0.5,-135)
+main.BackgroundColor3=THEME.bg; main.BorderSizePixel=0; main.ZIndex=5; main.Parent=screenGui
+applyEclipseFrame(main, 14)
+addParticles(main, 30, 3)
+
+local shadow=Instance.new("ImageLabel"); shadow.Size=UDim2.new(1,40,1,40); shadow.Position=UDim2.new(0,-20,0,-20)
+shadow.BackgroundTransparency=1; shadow.Image="rbxassetid://5028857084"
+shadow.ImageColor3=Color3.fromRGB(60,60,75); shadow.ImageTransparency=0.6
+shadow.ScaleType=Enum.ScaleType.Slice; shadow.SliceCenter=Rect.new(24,24,276,276); shadow.ZIndex=2; shadow.Parent=main
+
+-- Header labels
+local titleLabel=Instance.new("TextLabel"); titleLabel.Size=UDim2.new(0,160,0,22)
+titleLabel.Position=UDim2.new(0,14,0,12); titleLabel.BackgroundTransparency=1
+titleLabel.Text="ECLIPSE SEMI"; titleLabel.TextSize=16; titleLabel.Font=Enum.Font.GothamBold
+titleLabel.TextColor3=THEME.text; titleLabel.ZIndex=12; titleLabel.Parent=main
+
+local discLabel=Instance.new("TextLabel"); discLabel.Size=UDim2.new(0,180,0,16)
+discLabel.Position=UDim2.new(0,14,0,34); discLabel.BackgroundTransparency=1
+discLabel.Text="discord.gg/EzsbmKuqRk"; discLabel.TextSize=10; discLabel.Font=Enum.Font.GothamMedium
+discLabel.TextColor3=THEME.accentSoft; discLabel.ZIndex=12; discLabel.Parent=main
+local dg=addGradient(discLabel,THEME.titleGradient)
+dg.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.05),NumberSequenceKeypoint.new(0.45,0),NumberSequenceKeypoint.new(1,0.15)})
+RunService.Heartbeat:Connect(function() if main.Parent then dg.Rotation=(tick()*100)%360 end end)
+
+-- Close button
+local closeBtn=Instance.new("TextButton"); closeBtn.Size=UDim2.new(0,20,0,20)
+closeBtn.Position=UDim2.new(1,-28,0,10); closeBtn.BackgroundColor3=THEME.surface
+closeBtn.Text="×"; closeBtn.TextColor3=THEME.textMid; closeBtn.TextSize=14
+closeBtn.Font=Enum.Font.GothamBold; closeBtn.BorderSizePixel=0; closeBtn.ZIndex=20; closeBtn.Parent=main
+addCorner(closeBtn,6)
+closeBtn.MouseButton1Click:Connect(function()
+screenGui:Destroy(); instaGrabEnabled=false; Toggles["instant_grab_v1"]=false
+Config.toggles["instant_grab_v1"]=false
+if setToggleVisual then pcall(setToggleVisual,"instant_grab_v1",false) end; saveConfig()
+end)
+
+-- Divider
+local divider=Instance.new("Frame"); divider.Size=UDim2.new(1,-28,0,1); divider.Position=UDim2.new(0,14,0,56)
+divider.BackgroundColor3=THEME.accentDim; divider.BorderSizePixel=0; divider.ZIndex=10; divider.Parent=main
+addGradient(divider,ColorSequence.new({ColorSequenceKeypoint.new(0,THEME.bg),ColorSequenceKeypoint.new(0.3,THEME.accentSoft),ColorSequenceKeypoint.new(0.7,THEME.accentSoft),ColorSequenceKeypoint.new(1,THEME.bg)}))
+
+local secLbl=Instance.new("TextLabel"); secLbl.Size=UDim2.new(1,-28,0,14); secLbl.Position=UDim2.new(0,14,0,62)
+secLbl.BackgroundTransparency=1; secLbl.Text="Options"; secLbl.TextSize=9; secLbl.Font=Enum.Font.GothamBold
+secLbl.TextColor3=THEME.textDim; secLbl.ZIndex=10; secLbl.Parent=main
+
+-- Eclipse toggle row helper
+local function createSemiToggleRow(label, yPos, callback)
+local row=Instance.new("Frame"); row.Name=label.."Row"; row.Size=UDim2.new(1,-28,0,26)
+row.Position=UDim2.new(0,14,0,yPos); row.BackgroundColor3=THEME.card
+row.BackgroundTransparency=0.15; row.BorderSizePixel=0; row.ZIndex=15; row.Parent=main
+addCorner(row,8); addStroke(row,Color3.fromRGB(35,35,42),1,0.25)
+local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-60,1,0); lbl.Position=UDim2.new(0,12,0,0)
+lbl.BackgroundTransparency=1; lbl.Text=label; lbl.TextSize=11; lbl.Font=Enum.Font.GothamSemibold
+lbl.TextColor3=THEME.text; lbl.TextXAlignment=Enum.TextXAlignment.Left; lbl.ZIndex=20; lbl.Parent=row
+local pill=Instance.new("TextButton"); pill.Size=UDim2.new(0,40,0,20); pill.Position=UDim2.new(1,-50,0.5,-10)
+pill.BackgroundColor3=Color3.fromRGB(20,20,25); pill.Text=""; pill.BorderSizePixel=0; pill.ZIndex=25; pill.Parent=row
+addCorner(pill,100); local ps=addStroke(pill,Color3.fromRGB(50,50,60),1)
+local knob=Instance.new("Frame"); knob.Size=UDim2.new(0,14,0,14); knob.Position=UDim2.new(0,3,0.5,-7)
+knob.BackgroundColor3=Color3.fromRGB(100,100,110); knob.BorderSizePixel=0; knob.ZIndex=30; knob.Parent=pill; addCorner(knob,100)
+local active=false
+pill.MouseButton1Click:Connect(function()
+active=not active
+eclipseTween(knob,{Position=active and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=active and THEME.glow or Color3.fromRGB(100,100,110)},TWEEN_FAST)
+eclipseTween(pill,{BackgroundColor3=active and THEME.toggleOn or Color3.fromRGB(20,20,25)},TWEEN_FAST)
+eclipseTween(ps,{Color=active and THEME.accent or Color3.fromRGB(50,50,60)},TWEEN_FAST)
+callback(active)
+end)
+return pill
+end
+
+local PotionSteal=false; local SpeedSteal=false; local currentSpeed=(Config.sliders and Config.sliders.ist_speed) or 28
+createSemiToggleRow("Potion Steal",79,function(v) PotionSteal=v end)
+createSemiToggleRow("Speed After Steal",110,function(v)
+SpeedSteal=v
+if v then
+local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid"); local hrp=char and char:FindFirstChild("HumanoidRootPart")
+if hum and hrp then RunService.Heartbeat:Connect(function()
+if not SpeedSteal then return end
+local md=hum.MoveDirection
+if md.Magnitude>0 then hrp.AssemblyLinearVelocity=Vector3.new(md.X*currentSpeed,hrp.AssemblyLinearVelocity.Y,md.Z*currentSpeed) end
+end) end
+end
+end)
+
+local div2=Instance.new("Frame"); div2.Size=UDim2.new(1,-28,0,1); div2.Position=UDim2.new(0,14,0,142)
+div2.BackgroundColor3=THEME.accentDim; div2.BorderSizePixel=0; div2.ZIndex=10; div2.Parent=main
+addGradient(div2,ColorSequence.new({ColorSequenceKeypoint.new(0,THEME.bg),ColorSequenceKeypoint.new(0.5,THEME.accentSoft),ColorSequenceKeypoint.new(1,THEME.bg)}))
+
+local stealSecLbl=Instance.new("TextLabel"); stealSecLbl.Size=UDim2.new(1,-28,0,14); stealSecLbl.Position=UDim2.new(0,14,0,148)
+stealSecLbl.BackgroundTransparency=1; stealSecLbl.Text="Semi Instant TP"; stealSecLbl.TextSize=9; stealSecLbl.Font=Enum.Font.GothamBold
+stealSecLbl.TextColor3=THEME.textDim; stealSecLbl.ZIndex=10; stealSecLbl.Parent=main
+
+-- Steal logic
+local State={isStealing=false,stealProgress=0}
+local CFG_SEMI={
+pos1=Vector3.new(-352.98,-7,74.30), pos2=Vector3.new(-352.98,-6.49,45.76),
+spot1_sequence={
+CFrame.new(-370.810913,-7.00000334,41.2687263,0.99984771,1.22364419e-09,0.0174523517,-6.54859778e-10,1,-3.2596418e-08,-0.0174523517,3.25800258e-08,0.99984771),
+CFrame.new(-336.355286,-5.10107088,17.2327671,-0.999883354,-2.88224964e-08,0.0152716246,-2.88224964e-08,1,-7.88441525e-08,-0.0152716246,-7.9275118e-08,-0.999883354)
+},
+spot2_sequence={
+CFrame.new(-354.782867,-7.00000334,92.8209305,-0.999997616,-1.11891862e-09,-0.00218066527,-1.11958298e-09,1,3.03415071e-10,0.00218066527,3.05855785e-10,-0.999997616),
+CFrame.new(-336.942902,-5.10106993,99.3276443,0.999914348,-3.63984611e-08,0.0130875716,3.67094941e-08,1,-2.35254749e-08,-0.0130875716,2.40038975e-08,0.999914348)
+},
+}
+
+local function createEclipseBtn(label, xScale, callback)
+local btn=Instance.new("TextButton"); btn.Size=UDim2.new(0.46,0,0,36); btn.Position=UDim2.new(xScale,0,0,167)
+btn.BackgroundColor3=THEME.card; btn.Text=""; btn.BorderSizePixel=0; btn.ZIndex=15; btn.Parent=main
+addCorner(btn,10); local stroke=addStroke(btn,THEME.accentDim,1.2,0.4)
+local lbl=Instance.new("TextLabel"); lbl.Size=UDim2.new(1,-16,1,0); lbl.BackgroundTransparency=1
+lbl.Text=label; lbl.TextSize=11; lbl.Font=Enum.Font.GothamSemibold; lbl.TextColor3=THEME.text
+lbl.TextXAlignment=Enum.TextXAlignment.Center; lbl.ZIndex=20; lbl.Parent=btn
+btn.MouseEnter:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.cardHover},TWEEN_FAST); eclipseTween(stroke,{Transparency=0,Color=THEME.accentSoft},TWEEN_FAST) end)
+btn.MouseLeave:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.card},TWEEN_NORMAL); eclipseTween(stroke,{Transparency=0.4,Color=THEME.accentDim},TWEEN_NORMAL) end)
+btn.MouseButton1Click:Connect(callback); return btn
+end
+
+local function doSemiSteal(sequence)
+if State.isStealing then return end
+local char=LocalPlayer.Character; local hum=char and char:FindFirstChildOfClass("Humanoid"); local bp=LocalPlayer:FindFirstChild("Backpack")
+if hum and bp then local carpet=bp:FindFirstChild("Flying Carpet"); if carpet then hum:EquipTool(carpet); task.wait(0.05) end end
+if PotionSteal and bp then local potion=bp:FindFirstChild("Giant Potion"); if potion and char then local h=char:FindFirstChildOfClass("Humanoid"); if h then h:EquipTool(potion); task.wait(0.02); pcall(function() potion:Activate() end) end end end
+State.isStealing=true; State.stealProgress=0
+task.spawn(function()
+local startTime=tick(); local tpDone=false
+while tick()-startTime<1.3 do
+State.stealProgress=(tick()-startTime)/1.3
+if State.stealProgress>=0.73 and not tpDone then
+tpDone=true
+local char2=LocalPlayer.Character; local hrp2=char2 and (char2:FindFirstChild("HumanoidRootPart") or char2:FindFirstChild("UpperTorso"))
+if hrp2 then
+hrp2.CFrame=sequence[1]; task.wait(0.1); hrp2.CFrame=sequence[2]; task.wait(0.2)
+local d1=(hrp2.Position-CFG_SEMI.pos1).Magnitude; local d2=(hrp2.Position-CFG_SEMI.pos2).Magnitude
+hrp2.CFrame=CFrame.new(d1<d2 and CFG_SEMI.pos1 or CFG_SEMI.pos2)
+end
+end
+task.wait(0.05)
+end
+local nearest=instaFindNearestStealPrompt(); if nearest then instaFirePrompt(nearest) end
+State.stealProgress=1; task.wait(0.4); State.isStealing=false; State.stealProgress=0
+end)
+end
+
+createEclipseBtn("TP Left",0.04,function() doSemiSteal(CFG_SEMI.spot1_sequence) end)
+createEclipseBtn("TP Right",0.51,function() doSemiSteal(CFG_SEMI.spot2_sequence) end)
+
+-- Progress bar
+local barBg=Instance.new("Frame"); barBg.Size=UDim2.new(1,-28,0,10); barBg.Position=UDim2.new(0,14,0,212)
+barBg.BackgroundColor3=Color3.fromRGB(12,12,16); barBg.BorderSizePixel=0; barBg.ZIndex=10; barBg.Parent=main
+addCorner(barBg,100); addStroke(barBg,Color3.fromRGB(35,35,42),1,0.3)
+local barFill=Instance.new("Frame"); barFill.Size=UDim2.new(0,0,1,0); barFill.BackgroundColor3=THEME.accent
+barFill.BorderSizePixel=0; barFill.ZIndex=12; barFill.Parent=barBg; addCorner(barFill,100); addGradient(barFill,THEME.barGradient)
+local statusLabel=Instance.new("TextLabel"); statusLabel.Size=UDim2.new(0.5,0,0,15); statusLabel.Position=UDim2.new(0,14,0,226)
+statusLabel.BackgroundTransparency=1; statusLabel.Text="IDLE"; statusLabel.TextSize=9; statusLabel.Font=Enum.Font.GothamBold
+statusLabel.TextColor3=THEME.textDim; statusLabel.ZIndex=10; statusLabel.TextXAlignment=Enum.TextXAlignment.Left; statusLabel.Parent=main
+local pctLabel=Instance.new("TextLabel"); pctLabel.Size=UDim2.new(0.5,-14,0,15); pctLabel.Position=UDim2.new(0.5,0,0,226)
+pctLabel.BackgroundTransparency=1; pctLabel.Text="0%"; pctLabel.TextSize=9; pctLabel.Font=Enum.Font.GothamBold
+pctLabel.TextColor3=THEME.textMid; pctLabel.ZIndex=10; pctLabel.TextXAlignment=Enum.TextXAlignment.Right; pctLabel.Parent=main
+RunService.Heartbeat:Connect(function()
+if not main.Parent then return end
+local pct=math.clamp(State.stealProgress,0,1); barFill.Size=UDim2.new(pct,0,1,0); pctLabel.Text=math.floor(pct*100+0.5).."%"
+if State.isStealing then statusLabel.Text="STEALING"; statusLabel.TextColor3=THEME.stealing
+else statusLabel.Text="IDLE"; statusLabel.TextColor3=THEME.textDim end
+end)
+
+-- Credit footer
+local creditLabel=Instance.new("TextLabel"); creditLabel.Size=UDim2.new(1,-28,0,14); creditLabel.Position=UDim2.new(0,14,0,246)
+creditLabel.BackgroundTransparency=1; creditLabel.Text="V1 | Created by yezib — Midnight UI"
+creditLabel.TextSize=8; creditLabel.Font=Enum.Font.Gotham; creditLabel.TextColor3=THEME.textDim
+creditLabel.ZIndex=10; creditLabel.TextXAlignment=Enum.TextXAlignment.Center; creditLabel.Parent=main
+
+-- Drag
+local dragging3,dragStart3,startPos3=false,nil,nil
+local headerZone=Instance.new("Frame"); headerZone.Size=UDim2.new(1,0,0,55); headerZone.BackgroundTransparency=1
+headerZone.ZIndex=40; headerZone.Parent=main
+headerZone.InputBegan:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+dragging3=true; dragStart3=input.Position; startPos3=main.Position
+end
+end)
+table.insert(ISTConnections,UIS.InputChanged:Connect(function(input)
+if dragging3 and (input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch) then
+local d=input.Position-dragStart3; main.Position=UDim2.new(startPos3.X.Scale,startPos3.X.Offset+d.X,startPos3.Y.Scale,startPos3.Y.Offset+d.Y)
+end
+end))
+table.insert(ISTConnections,UIS.InputEnded:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+dragging3=false; if main.Parent then _G.savedPos=main.Position end
+end
+end))
+return screenGui
+end
+
+-- ═══════════════ TAB DATA ═══════════════
+local TabData = {
+{ name="Main", sections={
+{ title="Stealing", items={
+{id="instant_grab_v1", label="Eclipse Semi"},
+{id="auto_grabber", label="Auto Grabber"},
+{id="unlock_base_ui", label="Unlock Base UI"},
+{id="auto_giant_potion", label="Auto Giant Potion"},
+{id="auto_giant_potion_speed",label="Auto Giant Potion Speed"},
+}},
+}},
+{ name="Visual", sections={
+{ title="Optimizer", items={
+{id="fps_boost", label="FPS Boost"},
+{id="game_stretcher", label="Game Stretcher"},
+}},
+{ title="Visual", items={
+{id="x_ray", label="X-Ray"},
+{id="remove_animations", label="Remove Brainrot Animations"},
+{id="anti_bee", label="Anti Bee"},
+}},
+{ title="ESP", items={
+{id="player_esp_full", label="Player ESP"},
+{id="player_esp", label="Friends Allowed ESP"},
+{id="brainrot_esp", label="Brainrot ESP"},
+{id="subspace_mine_esp", label="Subspace Mine ESP"},
+{id="base_timer_esp", label="Base Timer ESP"},
+{id="clone_esp", label="Clone ESP"},
+}},
+}},
+{ name="Player", sections={
+{ title="Movement", items={
+{id="fov_panel", label="FOV Panel"},
+{id="anti_ragdoll", label="Anti Ragdoll"},
+{id="booster_gui", label="Booster GUI"},
+{id="grapple_speed", label="Grapple Speed"},
+{id="infinite_jump", label="Infinite Jump"},
+}},
+{ title="Exploit", items={
+{id="auto_reset_balloon", label="Auto Reset On Balloon"},
+{id="instant_reset", label="Instant Reset"},
+{id="carpet_tp_base", label="Carpet Teleport Next Base"},
+{id="anti_turret", label="Anti Turret"},
+{id="auto_kick_steal", label="Auto Kick On Steal"},
+{id="invisible_steal", label="Invisible Steal"},
+}},
+}},
+{ name="Utils", sections={
+{ title="Admin Panel", items={
+{id="admin_spammer", label="Admin Spammer"},
+{id="quick_admin_panel", label="Quick Admin Panel"},
+{id="command_cooldowns", label="Command Cooldowns"},
+}},
+{ title="Protection", items={
+{id="defense_panel", label="Defense Panel"},
+{id="intruder_alarm", label="Intruder Alarm"},
+{id="allow_friends", label="Allow Friends"},
+}},
+{ title="Desync", items={
+{id="reset_desync", label="Reset Desync"},
+{id="unwalk_no_anim", label="Unwalk (No Anim)"},
+}},
+}},
+}
+
+-- ═══════════════ UI STATE ═══════════════
+local Keybinds={}; local ListeningId=nil; local ActionCallbacks={}
+local ActiveTab=1; local TabFrames={}; local TabButtons={}
+local ToggleElements={}; local MiniPanels={}
+
+local function updateBindLabel(id)
+local el=ToggleElements[id]; if not el or not el.bindLabel then return end
+if ListeningId==id then el.bindLabel.Text="(...)"; el.bindLabel.TextColor3=THEME.accentSoft; el.bindLabel.Visible=true
+elseif Keybinds[id] then el.bindLabel.Text="("..getKeyName(Keybinds[id])..")"; el.bindLabel.TextColor3=THEME.accentSoft; el.bindLabel.Visible=true
+else el.bindLabel.Text=""; el.bindLabel.Visible=false end
+end
+
+setToggleVisual = function(id, state)
+local el=ToggleElements[id]; if not el or not el.switch then return end
+if state then
+eclipseTween(el.switch,{BackgroundColor3=THEME.toggleOn},TWEEN_FAST)
+eclipseTween(el.knob,{Position=UDim2.new(1,-18,0.5,-8),BackgroundColor3=THEME.knobOn},TWEEN_FAST)
+else
+eclipseTween(el.switch,{BackgroundColor3=THEME.toggleOff},TWEEN_FAST)
+eclipseTween(el.knob,{Position=UDim2.new(0,3,0.5,-8),BackgroundColor3=THEME.knobOff},TWEEN_FAST)
+end
+end
+
+local function showMiniPanel(id, show)
+local panel=MiniPanels[id]; if not panel then return end
+if show then panel.Visible=true; eclipseTween(panel,{BackgroundTransparency=0.02},TWEEN_SLOW)
+else eclipseTween(panel,{BackgroundTransparency=1},TWEEN_NORMAL)
+task.delay(0.25,function() if not Toggles[id] then panel.Visible=false end end)
+end
+end
+
+local function toggleFeature(id)
+Toggles[id]=not Toggles[id]; Config.toggles[id]=Toggles[id]; saveConfig()
+setToggleVisual(id,Toggles[id]); showMiniPanel(id,Toggles[id])
+local handler=ToggleHandlers[id]; if handler then handler(Toggles[id]) end
+end
+
+-- ═══════════════ SCREEN GUI ═══════════════
+local oldGui=LocalPlayer.PlayerGui:FindFirstChild("Eclipse Hub"); if oldGui then oldGui:Destroy() end
+pcall(function() local old=LocalPlayer.PlayerGui:FindFirstChild("EclipseSemiTP"); if old then old:Destroy() end end)
+
+local ScreenGui=createInstance("ScreenGui",{Name="Eclipse Hub",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=999},LocalPlayer.PlayerGui)
+local Stats=game:GetService("Stats")
+
+-- ═══════════════ CREDITS PANEL ═══════════════
+do
+local creditsFrame=Instance.new("Frame")
+creditsFrame.Size=UDim2.new(0,isMobile and 280 or 340,0,isMobile and 85 or 115)
+creditsFrame.Position=UDim2.new(0.5,0,0,isMobile and 5 or 50)
+creditsFrame.AnchorPoint=Vector2.new(0.5,0); creditsFrame.BackgroundColor3=THEME.bg
+creditsFrame.BackgroundTransparency=0.05; creditsFrame.BorderSizePixel=0; creditsFrame.Parent=ScreenGui
+applyEclipseFrame(creditsFrame,14)
+local layout=Instance.new("UIListLayout"); layout.FillDirection=Enum.FillDirection.Vertical
+layout.HorizontalAlignment=Enum.HorizontalAlignment.Center; layout.VerticalAlignment=Enum.VerticalAlignment.Center
+layout.Padding=UDim.new(0,2); layout.Parent=creditsFrame
+local titleC=Instance.new("TextLabel"); titleC.Size=UDim2.new(1,0,0,28); titleC.BackgroundTransparency=1
+titleC.Text="Eclipse Hub"; titleC.Font=Enum.Font.GothamBlack; titleC.TextSize=isMobile and 13 or 18
+titleC.TextColor3=THEME.text; titleC.TextStrokeTransparency=0; titleC.TextXAlignment=Enum.TextXAlignment.Center; titleC.Parent=creditsFrame
+addGradient(titleC,THEME.titleGradient)
+local creditsC=Instance.new("TextLabel"); creditsC.Size=UDim2.new(1,0,0,18); creditsC.BackgroundTransparency=1
+creditsC.Text="V1 | Created by yezib — Midnight UI"; creditsC.Font=Enum.Font.GothamBlack
+creditsC.TextSize=isMobile and 9 or 12; creditsC.TextColor3=THEME.textMid
+creditsC.TextStrokeTransparency=0.5; creditsC.TextXAlignment=Enum.TextXAlignment.Center; creditsC.Parent=creditsFrame
+local discC=Instance.new("TextLabel"); discC.Size=UDim2.new(1,0,0,18); discC.BackgroundTransparency=1
+discC.Text="discord.gg/EzsbmKuqRk"; discC.Font=Enum.Font.GothamBlack
+discC.TextSize=isMobile and 9 or 12; discC.TextColor3=THEME.accentSoft
+discC.TextXAlignment=Enum.TextXAlignment.Center; discC.Parent=creditsFrame
+local discGrad=addGradient(discC,THEME.titleGradient)
+discGrad.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0.05),NumberSequenceKeypoint.new(0.45,0),NumberSequenceKeypoint.new(1,0.15)})
+RunService.Heartbeat:Connect(function() if discC.Parent then discGrad.Rotation=(tick()*100)%360 end end)
+local statsLabel=Instance.new("TextLabel"); statsLabel.Size=UDim2.new(1,0,0,20); statsLabel.BackgroundTransparency=1
+statsLabel.Text="FPS: 0 | Ping: ..."; statsLabel.Font=Enum.Font.GothamBlack
+statsLabel.TextSize=isMobile and 9 or 12; statsLabel.TextColor3=THEME.text
+statsLabel.TextXAlignment=Enum.TextXAlignment.Center; statsLabel.Parent=creditsFrame
+local lastTime=tick(); local frames=0; local currentFPS=0
+RunService.RenderStepped:Connect(function() frames+=1; if tick()-lastTime>=1 then currentFPS=frames; frames=0; lastTime=tick() end end)
+local function getPing()
+local ping=nil
+pcall(function()
+local network=Stats:FindFirstChild("Network"); if network then
+local ss=network:FindFirstChild("ServerStatsItem"); if ss then
+local dp=ss:FindFirstChild("Data Ping"); if dp then ping=math.floor(dp:GetValue()) end
+end
+end
+end); return ping
+end
+task.spawn(function()
+while _G.ZenoHubAlive do
+local ping=getPing()
+pcall(function() statsLabel.Text="FPS: "..currentFPS.." | Ping: "..(ping and tostring(ping) or "...") end)
+task.wait(0.2)
+end
+end)
+end
+
+-- ═══════════════ MAIN FRAME ═══════════════
+local MainFrame=createInstance("Frame",{
+Name="MainFrame",
+Size=UDim2.new(0,isMobile and 380 or 360,0,isMobile and 480 or 460),
+Position=UDim2.new(0.5,0,0.5,0), AnchorPoint=Vector2.new(0.5,0.5),
+BackgroundColor3=THEME.bg, BackgroundTransparency=0.02,
+BorderSizePixel=0, ClipsDescendants=true, Active=true, Draggable=true,
+},ScreenGui)
+applyEclipseFrame(MainFrame,14)
+addParticles(MainFrame,20,1)
+
+local mainShadow=Instance.new("ImageLabel"); mainShadow.Size=UDim2.new(1,50,1,50); mainShadow.Position=UDim2.new(0,-25,0,-25)
+mainShadow.BackgroundTransparency=1; mainShadow.Image="rbxassetid://5028857084"
+mainShadow.ImageColor3=Color3.fromRGB(60,60,75); mainShadow.ImageTransparency=0.7
+mainShadow.ScaleType=Enum.ScaleType.Slice; mainShadow.SliceCenter=Rect.new(24,24,276,276); mainShadow.ZIndex=0; mainShadow.Parent=MainFrame
+
+if Config.panels and Config.panels["MainFrame"] then
+MainFrame.Position=UDim2.new(Config.panels["MainFrame"].xScale,Config.panels["MainFrame"].xOffset,Config.panels["MainFrame"].yScale,Config.panels["MainFrame"].yOffset)
+MainFrame.AnchorPoint=Vector2.new(0,0)
+end
+MainFrame:GetPropertyChangedSignal("Position"):Connect(function()
+Config.panels=Config.panels or {}
+Config.panels["MainFrame"]={xScale=MainFrame.Position.X.Scale,xOffset=MainFrame.Position.X.Offset,yScale=MainFrame.Position.Y.Scale,yOffset=MainFrame.Position.Y.Offset}
+saveConfig()
+end)
+
+local uiScale=Instance.new("UIScale"); uiScale.Scale=getScaleFactor(); uiScale.Parent=MainFrame
+
+-- Header
+local Header=createInstance("Frame",{Name="Header",Size=UDim2.new(1,0,0,46),BackgroundTransparency=1},MainFrame)
+local titleLabelMain=Instance.new("TextLabel"); titleLabelMain.Size=UDim2.new(1,-24,1,0); titleLabelMain.Position=UDim2.new(0,16,0,0)
+titleLabelMain.BackgroundTransparency=1; titleLabelMain.Text="Eclipse Hub"; titleLabelMain.Font=Enum.Font.GothamBold
+titleLabelMain.TextColor3=THEME.text; titleLabelMain.TextSize=18; titleLabelMain.TextXAlignment=Enum.TextXAlignment.Left; titleLabelMain.Parent=Header
+addGradient(titleLabelMain,THEME.titleGradient)
+
+local headerDiv=Instance.new("Frame"); headerDiv.Size=UDim2.new(1,-28,0,1); headerDiv.Position=UDim2.new(0,14,0,44)
+headerDiv.BackgroundColor3=THEME.accentDim; headerDiv.BorderSizePixel=0; headerDiv.Parent=MainFrame
+addGradient(headerDiv,ColorSequence.new({ColorSequenceKeypoint.new(0,THEME.bg),ColorSequenceKeypoint.new(0.3,THEME.accentSoft),ColorSequenceKeypoint.new(0.7,THEME.accentSoft),ColorSequenceKeypoint.new(1,THEME.bg)}))
+
+local TabBar=createInstance("Frame",{Name="TabBar",Size=UDim2.new(1,-4,0,isMobile and 36 or 32),Position=UDim2.new(0,12,0,48),BackgroundTransparency=1},MainFrame)
+createInstance("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,6),SortOrder=Enum.SortOrder.LayoutOrder,HorizontalAlignment=Enum.HorizontalAlignment.Left},TabBar)
+
+local ContentArea=createInstance("ScrollingFrame",{
+Name="ContentArea",Size=UDim2.new(1,-8,1,-90),Position=UDim2.new(0,4,0,86),
+BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,
+ScrollBarImageColor3=THEME.accentSoft,ScrollBarImageTransparency=0.4,
+CanvasSize=UDim2.new(0,0,0,0),AutomaticCanvasSize=Enum.AutomaticSize.Y,
+ScrollingDirection=Enum.ScrollingDirection.Y,
+},MainFrame)
+
+-- ═══════════════ MINI PANEL BUILDER ═══════════════
+local function createMiniPanel(name, position)
+local panel=createInstance("Frame",{
+Name="Mini_"..name, Size=UDim2.new(0,isMobile and 270 or 250,0,0),
+Position=position, AutomaticSize=Enum.AutomaticSize.Y,
+BackgroundColor3=THEME.bg, BackgroundTransparency=0.02,
+BorderSizePixel=0, Visible=false, Active=true, Draggable=true, ClipsDescendants=true,
+},ScreenGui)
+applyEclipseFrame(panel,14)
+local titleBar=createInstance("Frame",{Name="TitleBar",Size=UDim2.new(1,0,0,30),BackgroundColor3=THEME.card,BackgroundTransparency=0.2,BorderSizePixel=0},panel)
+addCorner(titleBar,14)
+createInstance("Frame",{Size=UDim2.new(1,0,0,14),Position=UDim2.new(0,0,1,-14),BackgroundColor3=THEME.card,BackgroundTransparency=0.2,BorderSizePixel=0},titleBar)
+createInstance("TextLabel",{Size=UDim2.new(1,-40,1,0),Position=UDim2.new(0,10,0,0),BackgroundTransparency=1,Text=name,Font=Enum.Font.GothamBold,TextColor3=THEME.text,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left},titleBar)
+local minBtn=createInstance("TextButton",{Size=UDim2.new(0,22,0,22),Position=UDim2.new(1,-30,0.5,-11),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=14},titleBar)
+local content=createInstance("Frame",{Name="Content",Size=UDim2.new(1,0,0,0),Position=UDim2.new(0,0,0,30),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1},panel)
+addPadding(content,6,10,10,10)
+createInstance("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,5)},content)
+local minimized=false
+minBtn.MouseButton1Click:Connect(function() minimized=not minimized; content.Visible=not minimized end)
+if Config.panels[name] then
+panel.Position=UDim2.new(Config.panels[name].xScale,Config.panels[name].xOffset,Config.panels[name].yScale,Config.panels[name].yOffset)
+panel.Visible=Config.panels[name].visible
+end
+panel:GetPropertyChangedSignal("Position"):Connect(function()
+Config.panels[name]={xScale=panel.Position.X.Scale,xOffset=panel.Position.X.Offset,yScale=panel.Position.Y.Scale,yOffset=panel.Position.Y.Offset,visible=panel.Visible}; saveConfig()
+end)
+panel:GetPropertyChangedSignal("Visible"):Connect(function()
+Config.panels[name]=Config.panels[name] or {}; Config.panels[name].visible=panel.Visible; saveConfig()
+end)
+return panel, content
+end
+
+-- Eclipse mini toggle
+local function createMiniToggle(parent, label, order, onToggle, bindId)
+local row=createInstance("Frame",{Name="Row_"..label,Size=UDim2.new(1,0,0,28),BackgroundColor3=THEME.card,BackgroundTransparency=0.15,BorderSizePixel=0,LayoutOrder=order or 0},parent)
+addCorner(row,8); addStroke(row,Color3.fromRGB(35,35,42),1,0.25)
+local lbl=createInstance("TextButton",{Size=UDim2.new(1,-50,1,0),Position=UDim2.new(0,10,0,0),BackgroundTransparency=1,Text=label,Font=Enum.Font.GothamSemibold,TextColor3=THEME.text,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false},row)
+local pill=Instance.new("TextButton"); pill.Size=UDim2.new(0,40,0,20); pill.Position=UDim2.new(1,-48,0.5,-10)
+pill.BackgroundColor3=Color3.fromRGB(20,20,25); pill.Text=""; pill.BorderSizePixel=0; pill.ZIndex=5; pill.Parent=row
+addCorner(pill,100); local ps=addStroke(pill,Color3.fromRGB(50,50,60),1)
+local knob=Instance.new("Frame"); knob.Size=UDim2.new(0,14,0,14); knob.Position=UDim2.new(0,3,0.5,-7)
+knob.BackgroundColor3=Color3.fromRGB(100,100,110); knob.BorderSizePixel=0; knob.ZIndex=6; knob.Parent=pill; addCorner(knob,100)
+local isOn=Config.toggles[label] or false
+local function applyState(on,animate)
+local kp=on and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7)
+local pc=on and THEME.toggleOn or Color3.fromRGB(20,20,25)
+local kc=on and THEME.glow or Color3.fromRGB(100,100,110)
+local sc=on and THEME.accent or Color3.fromRGB(50,50,60)
+if animate then eclipseTween(knob,{Position=kp,BackgroundColor3=kc},TWEEN_FAST); eclipseTween(pill,{BackgroundColor3=pc},TWEEN_FAST); eclipseTween(ps,{Color=sc},TWEEN_FAST)
+else knob.Position=kp; knob.BackgroundColor3=kc; pill.BackgroundColor3=pc; ps.Color=sc end
+end
+applyState(isOn,false)
+if isOn and onToggle then task.defer(function() onToggle(true) end) end
+pill.MouseButton1Click:Connect(function()
+isOn=not isOn; Config.toggles[label]=isOn; saveConfig(); applyState(isOn,true); if onToggle then onToggle(isOn) end
+end)
+if bindId then
+local bl=createInstance("TextLabel",{Name="BindLabel",Size=UDim2.new(0,40,1,0),Position=UDim2.new(1,-92,0,0),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=9,TextXAlignment=Enum.TextXAlignment.Right,Visible=false},row)
+ToggleElements[bindId]={bindLabel=bl}
+ActionCallbacks[bindId]=function() isOn=not isOn; Config.toggles[label]=isOn; saveConfig(); applyState(isOn,true); if onToggle then onToggle(isOn) end end
+lbl.MouseButton2Click:Connect(function()
+if ListeningId==bindId then ListeningId=nil; updateBindLabel(bindId); return end
+local prev=ListeningId; ListeningId=bindId; if prev then updateBindLabel(prev) end; updateBindLabel(bindId)
+end)
+if Config.keybinds[bindId] then local ok,key=pcall(function() return Enum.KeyCode[Config.keybinds[bindId]] end); if ok and key then Keybinds[bindId]=key; updateBindLabel(bindId) end end
+end
+return row, function() return isOn end
+end
+
+-- Eclipse mini button
+local function createMiniButton(parent, label, order, bindId)
+local btn=createInstance("TextButton",{Name="Btn_"..label,Size=UDim2.new(1,0,0,28),BackgroundColor3=THEME.card,BorderSizePixel=0,Text=label,Font=Enum.Font.GothamSemibold,TextColor3=THEME.text,TextSize=11,AutoButtonColor=false,LayoutOrder=order or 0},parent)
+addCorner(btn,8); local stroke=addStroke(btn,THEME.accentDim,1,0.4)
+btn.MouseEnter:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.cardHover},TWEEN_FAST); eclipseTween(stroke,{Transparency=0,Color=THEME.accentSoft},TWEEN_FAST) end)
+btn.MouseLeave:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.card},TWEEN_NORMAL); eclipseTween(stroke,{Transparency=0.4,Color=THEME.accentDim},TWEEN_NORMAL) end)
+btn.MouseButton1Click:Connect(function() eclipseTween(btn,{BackgroundColor3=THEME.surface},TWEEN_FAST); task.delay(0.12,function() eclipseTween(btn,{BackgroundColor3=THEME.card},TWEEN_NORMAL) end) end)
+if bindId then
+local bl=createInstance("TextLabel",{Name="BindLabel",Size=UDim2.new(0,40,0,28),Position=UDim2.new(1,-45,0,0),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=9,TextXAlignment=Enum.TextXAlignment.Right,Visible=false},btn)
+ToggleElements[bindId]={bindLabel=bl}
+btn.MouseButton2Click:Connect(function()
+if ListeningId==bindId then ListeningId=nil; updateBindLabel(bindId); return end
+local prev=ListeningId; ListeningId=bindId; if prev then updateBindLabel(prev) end; updateBindLabel(bindId)
+end)
+if Config.keybinds[bindId] then local ok,key=pcall(function() return Enum.KeyCode[Config.keybinds[bindId]] end); if ok and key then Keybinds[bindId]=key; updateBindLabel(bindId) end end
+end
+return btn
+end
+
+-- Eclipse mini slider
+local function createMiniSlider(parent, label, min, max, default, order, onChanged)
+local container=createInstance("Frame",{Name="Slider_"..label,Size=UDim2.new(1,0,0,38),BackgroundTransparency=1,LayoutOrder=order or 0},parent)
+createInstance("TextLabel",{Size=UDim2.new(0.55,0,0,16),Position=UDim2.new(0,4,0,0),BackgroundTransparency=1,Text=label,Font=Enum.Font.GothamSemibold,TextColor3=THEME.text,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},container)
+local currentValue=Config.sliders[label] or default; local dragging=false
+local valueBox=createInstance("TextBox",{Name="Value",Size=UDim2.new(0.4,0,0,16),Position=UDim2.new(0.6,0,0,0),BackgroundColor3=THEME.surface,BackgroundTransparency=0.3,Text=tostring(currentValue),Font=Enum.Font.GothamBold,TextColor3=THEME.accent,TextSize=11,TextXAlignment=Enum.TextXAlignment.Center,ClearTextOnFocus=true},container)
+addCorner(valueBox,5)
+local track=createInstance("Frame",{Name="Track",Size=UDim2.new(1,-8,0,8),Position=UDim2.new(0,4,0,22),BackgroundColor3=Color3.fromRGB(12,12,16),BorderSizePixel=0},container)
+addCorner(track,100); addStroke(track,Color3.fromRGB(35,35,42),1,0.3)
+local pct=(currentValue-min)/(max-min)
+local fill=createInstance("Frame",{Name="Fill",Size=UDim2.new(pct,0,1,0),BackgroundColor3=THEME.accent,BorderSizePixel=0},track)
+addCorner(fill,100); addGradient(fill,THEME.barGradient)
+local sliderKnob=createInstance("Frame",{Name="SliderKnob",Size=UDim2.new(0,14,0,14),Position=UDim2.new(pct,-7,0.5,-7),BackgroundColor3=THEME.glow,BorderSizePixel=0,ZIndex=3},track)
+addCorner(sliderKnob,100); addStroke(sliderKnob,THEME.accent,1.5)
+local function setValue(v)
+currentValue=math.clamp(v,min,max); Config.sliders[label]=currentValue; saveConfig()
+local rel=(currentValue-min)/(max-min); valueBox.Text=tostring(currentValue)
+fill.Size=UDim2.new(rel,0,1,0); sliderKnob.Position=UDim2.new(rel,-7,0.5,-7)
+if onChanged then onChanged(currentValue) end
+end
+valueBox.FocusLost:Connect(function() local t=tonumber(valueBox.Text); if t then setValue(math.clamp(math.floor(t),min,max)) else valueBox.Text=tostring(currentValue) end end)
+local dragBtn=createInstance("TextButton",{Size=UDim2.new(1,10,1,10),Position=UDim2.new(0,-5,0,-5),BackgroundTransparency=1,Text="",ZIndex=5},track)
+dragBtn.MouseButton1Down:Connect(function() dragging=true end)
+dragBtn.InputBegan:Connect(function(input) if input.UserInputType==Enum.UserInputType.Touch then dragging=true end end)
+UIS.InputEnded:Connect(function(input)
+if input.UserInputType==Enum.UserInputType.MouseButton1 and dragging then dragging=false; Config.sliders[label]=currentValue; saveConfig(); if onChanged then onChanged(currentValue) end end
+end)
+UIS.InputChanged:Connect(function(input)
+if not dragging then return end
+if input.UserInputType==Enum.UserInputType.MouseMovement or input.UserInputType==Enum.UserInputType.Touch then
+local rel=math.clamp((input.Position.X-track.AbsolutePosition.X)/track.AbsoluteSize.X,0,1)
+currentValue=math.floor(min+(max-min)*rel)
+if not valueBox:IsFocused() then valueBox.Text=tostring(currentValue) end
+fill.Size=UDim2.new(rel,0,1,0); sliderKnob.Position=UDim2.new(rel,-7,0.5,-7)
+end
+end)
+setValue(currentValue)
+return {Container=container,Track=track,Fill=fill,SliderKnob=sliderKnob,Value=valueBox,Get=function() return currentValue end,Set=setValue}
+end
+
+-- ═══════════════ initUI ═══════════════
+local function initUI()
+
+-- BOOSTER PANEL
+do
+local panel,content=createMiniPanel("Booster",UDim2.new(0,20,0.3,0))
+createMiniToggle(content,"Booster",1,function(isOn) if isOn then enableSpeedBoost() else disableSpeedBoost() end end,"mini_booster")
+walkSpeedSlider=createMiniSlider(content,"Walk Speed",1,200,32,2)
+jumpPowerSlider=createMiniSlider(content,"Jump Power",1,200,50,3)
+MiniPanels["booster_gui"]=panel
+end
+
+-- FOV PANEL
+do
+local panel,content=createMiniPanel("FOV Controller",UDim2.new(0.4,0,0.2,0))
+local slider=createMiniSlider(content,"Field Of View",40,120,70,1)
+local revertBtn=createMiniButton(content,"Reset to Default",2,"mini_fov_revert")
+ActionCallbacks["mini_fov_revert"]=function() slider.Set(70) end
+revertBtn.MouseButton1Click:Connect(function() slider.Set(70) end)
+RunService.RenderStepped:Connect(function() setFOV(slider.Get()) end)
+MiniPanels["fov_panel"]=panel
+end
+
+-- FRIENDS PANEL
+do
+local friendsPanel,friendsContent=createMiniPanel("Friends Panel",UDim2.new(0.65,0,0.3,0))
+local allowFriendsEnabled=false
+local toggleBtn=createMiniButton(friendsContent,"Allow / Disallow",1,"mini_allow_disallow")
+ActionCallbacks["mini_allow_disallow"]=function() allowFriendsEnabled=not allowFriendsEnabled; fireAllPanels() end
+toggleBtn.MouseButton1Click:Connect(function() allowFriendsEnabled=not allowFriendsEnabled; fireAllPanels() end)
+MiniPanels["allow_friends"]=friendsPanel
+end
+
+-- INTRUDER ALARM PANEL
+do
+local panel,content=createMiniPanel("Intruder Alarm",UDim2.new(0.85,0,0.25,0))
+createMiniToggle(content,"Base Alarm",1,function(state) ToggleHandlers.intruder_alarm(state) end)
+MiniPanels["intruder_alarm"]=panel
+end
+
+-- INVISIBLE STEAL PANEL
+do
+local invisAnimPlaying=false; local invisTracks={}; local invisClone,invisOldRoot,invisHip,invisConnection
+local invisFolderConnections={}; local invisUpdateVisualState=nil
+
+local function invisClearAllGhosts() end -- simplified (no ghost UI in this version)
+
+local function invisRemoveFolders()
+local pf=workspace:FindFirstChild(LocalPlayer.Name); if not pf then return end
+local dr=pf:FindFirstChild("DoubleRig"); if dr then dr:Destroy() end
+local cs=pf:FindFirstChild("Constraints"); if cs then cs:Destroy() end
+local conn=pf.ChildAdded:Connect(function(child)
+if child.Name=="DoubleRig" then task.defer(function() child:Destroy() end)
+elseif child.Name=="Constraints" then child:Destroy() end
+end); table.insert(invisFolderConnections,conn)
+end
+
+local function invisDoClone()
+local character=LocalPlayer.Character
+if character and character:FindFirstChild("Humanoid") and character.Humanoid.Health>0 then
+invisHip=character.Humanoid.HipHeight; invisOldRoot=character:FindFirstChild("HumanoidRootPart")
+if not invisOldRoot or not invisOldRoot.Parent then return false end
+local tmp=Instance.new("Model"); tmp.Parent=game; character.Parent=tmp
+invisClone=invisOldRoot:Clone(); invisClone.Parent=character
+invisOldRoot.Parent=workspace.CurrentCamera; invisClone.CFrame=invisOldRoot.CFrame; character.PrimaryPart=invisClone
+character.Parent=workspace
+for _,v in pairs(character:GetDescendants()) do
+if v:IsA("Weld") or v:IsA("Motor6D") then
+if v.Part0==invisOldRoot then v.Part0=invisClone end
+if v.Part1==invisOldRoot then v.Part1=invisClone end
+end
+end
+tmp:Destroy(); return true
+end; return false
+end
+
+local function invisRevertClone()
+local character=LocalPlayer.Character
+if not invisOldRoot or not invisOldRoot:IsDescendantOf(workspace) or not character or character.Humanoid.Health<=0 then return end
+local tmp=Instance.new("Model"); tmp.Parent=game; character.Parent=tmp
+invisOldRoot.Parent=character; character.PrimaryPart=invisOldRoot; character.Parent=workspace; invisOldRoot.CanCollide=true
+for _,v in pairs(character:GetDescendants()) do
+if v:IsA("Weld") or v:IsA("Motor6D") then
+if v.Part0==invisClone then v.Part0=invisOldRoot end; if v.Part1==invisClone then v.Part1=invisOldRoot end
+end
+end
+if invisClone then local p=invisClone.CFrame; invisClone:Destroy(); invisClone=nil; invisOldRoot.CFrame=p end
+invisOldRoot=nil; if character and character.Humanoid then character.Humanoid.HipHeight=invisHip end
+end
+
+local function invisAnimationTrickery()
+local character=LocalPlayer.Character
+if character and character:FindFirstChild("Humanoid") and character.Humanoid.Health>0 then
+local anim=Instance.new("Animation"); anim.AnimationId="http://www.roblox.com/asset/?id=18537363391"
+local hum=character.Humanoid; local animator=hum:FindFirstChild("Animator") or Instance.new("Animator",hum)
+local animTrack=animator:LoadAnimation(anim); animTrack.Priority=Enum.AnimationPriority.Action4
+animTrack:Play(0,1,0); anim:Destroy(); table.insert(invisTracks,animTrack)
+animTrack.Stopped:Connect(function() if invisAnimPlaying then invisAnimationTrickery() end end)
+task.delay(0,function() animTrack.TimePosition=0.7; task.delay(0.3,function() if animTrack then animTrack:AdjustSpeed(math.huge) end end) end)
+end
+end
+
+local function invisTurnOff()
+if not invisAnimPlaying then return end
+local character=LocalPlayer.Character; local humanoid=character and character:FindFirstChildOfClass("Humanoid")
+invisAnimPlaying=false; _G.invisibleStealEnabled=false
+for _,t in pairs(invisTracks) do pcall(function() t:Stop() end) end; invisTracks={}
+if invisConnection then invisConnection:Disconnect(); invisConnection=nil end
+for _,c in ipairs(invisFolderConnections) do if c then c:Disconnect() end end; invisFolderConnections={}
+invisRevertClone()
+if humanoid then pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end) end
+if invisUpdateVisualState then pcall(invisUpdateVisualState,false) end
+end
+
+local function invisTurnOn()
+if invisAnimPlaying then return end
+local character=LocalPlayer.Character; if not character then return end
+local humanoid=character:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
+invisAnimPlaying=true; _G.invisibleStealEnabled=true
+if invisUpdateVisualState then pcall(invisUpdateVisualState,true) end
+invisTracks={}; invisRemoveFolders()
+if invisDoClone() then
+task.wait(0.05); invisAnimationTrickery()
+local lastSetPos=nil; local skipFrames=5
+invisConnection=RunService.PreSimulation:Connect(function()
+if character and character:FindFirstChild("Humanoid") and character.Humanoid.Health>0 and invisOldRoot then
+local root=character.PrimaryPart or character:FindFirstChild("HumanoidRootPart")
+if root then
+if skipFrames>0 then skipFrames-=1; lastSetPos=nil end
+if invisClone then invisClone.CanCollide=false end
+for _,c in pairs(invisOldRoot:GetChildren()) do if c:IsA("Attachment") or c:IsA("Beam") then c:Destroy() end end
+local rotAngle=_G.InvisStealAngle or 180; local sa=(_G.SinkSliderValue or 5)*0.5
+local cf=root.CFrame-Vector3.new(0,sa,0)
+invisOldRoot.CFrame=cf*CFrame.Angles(math.rad(rotAngle),0,0)
+invisOldRoot.AssemblyLinearVelocity=root.AssemblyLinearVelocity; invisOldRoot.CanCollide=false
+lastSetPos=invisOldRoot.Position
+end
+end
+end)
+end
+end
+
+_G.toggleInvisibleSteal=function() if invisAnimPlaying then invisTurnOff() else invisTurnOn() end end
+_G.InvisStealAngle=Config.sliders["Invis Rotation"] or 180
+_G.SinkSliderValue=Config.sliders["Invis Depth"] or 5
+
+LocalPlayer.CharacterAdded:Connect(function()
+if invisOldRoot then pcall(function() invisOldRoot:Destroy() end); invisOldRoot=nil end
+if invisClone then pcall(function() invisClone:Destroy() end); invisClone=nil end
+invisAnimPlaying=false; _G.invisibleStealEnabled=false
+if invisUpdateVisualState then pcall(invisUpdateVisualState,false) end
+end)
+
+local panel,content=createMiniPanel("Invisible Steal",UDim2.new(0.3,0,0.25,0))
+local row=createInstance("Frame",{Name="Row_InvisToggle",Size=UDim2.new(1,0,0,28),BackgroundColor3=THEME.card,BackgroundTransparency=0.15,BorderSizePixel=0,LayoutOrder=1},content)
+addCorner(row,8); addStroke(row,Color3.fromRGB(35,35,42),1,0.25)
+local lbl2=createInstance("TextButton",{Size=UDim2.new(1,-90,1,0),Position=UDim2.new(0,10,0,0),BackgroundTransparency=1,Text="Invisible Steal",Font=Enum.Font.GothamSemibold,TextColor3=THEME.text,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false},row)
+local pill2=Instance.new("TextButton"); pill2.Size=UDim2.new(0,40,0,20); pill2.Position=UDim2.new(1,-48,0.5,-10)
+pill2.BackgroundColor3=Color3.fromRGB(20,20,25); pill2.Text=""; pill2.BorderSizePixel=0; pill2.ZIndex=5; pill2.Parent=row
+addCorner(pill2,100); local ps2=addStroke(pill2,Color3.fromRGB(50,50,60),1)
+local knob2=Instance.new("Frame"); knob2.Size=UDim2.new(0,14,0,14); knob2.Position=UDim2.new(0,3,0.5,-7)
+knob2.BackgroundColor3=Color3.fromRGB(100,100,110); knob2.BorderSizePixel=0; knob2.ZIndex=6; knob2.Parent=pill2; addCorner(knob2,100)
+local bl2=createInstance("TextLabel",{Name="BindLabel",Size=UDim2.new(0,40,1,0),Position=UDim2.new(1,-92,0,0),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=9,TextXAlignment=Enum.TextXAlignment.Right,Visible=false},row)
+ToggleElements["mini_invisible_steal"]={bindLabel=bl2}
+local function setInvisVisual(on)
+eclipseTween(knob2,{Position=on and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=on and THEME.glow or Color3.fromRGB(100,100,110)},TWEEN_FAST)
+eclipseTween(pill2,{BackgroundColor3=on and THEME.toggleOn or Color3.fromRGB(20,20,25)},TWEEN_FAST)
+eclipseTween(ps2,{Color=on and THEME.accent or Color3.fromRGB(50,50,60)},TWEEN_FAST)
+end
+if _G.invisibleStealEnabled then setInvisVisual(true) end
+pill2.MouseButton1Click:Connect(function() pcall(_G.toggleInvisibleSteal); setInvisVisual(_G.invisibleStealEnabled or false) end)
+ActionCallbacks["mini_invisible_steal"]=function() pcall(_G.toggleInvisibleSteal); setInvisVisual(_G.invisibleStealEnabled or false) end
+lbl2.MouseButton2Click:Connect(function()
+if ListeningId=="mini_invisible_steal" then ListeningId=nil; updateBindLabel("mini_invisible_steal"); return end
+local prev=ListeningId; ListeningId="mini_invisible_steal"; if prev then updateBindLabel(prev) end; updateBindLabel("mini_invisible_steal")
+end)
+if Config.keybinds["mini_invisible_steal"] then local ok,key=pcall(function() return Enum.KeyCode[Config.keybinds["mini_invisible_steal"]] end); if ok and key then Keybinds["mini_invisible_steal"]=key; updateBindLabel("mini_invisible_steal") end end
+invisUpdateVisualState=function(on) setInvisVisual(on) end
+createMiniToggle(content,"Auto Fix Lagback",3,function(isOn) _G.AutoRecoverLagback=isOn; Config.toggles["invis_auto_fix_lagback"]=isOn; saveConfig() end,"mini_invis_lagback")
+createMiniSlider(content,"Invis Rotation",180,360,180,4,function(val) _G.InvisStealAngle=val end)
+createMiniSlider(content,"Invis Depth",1,10,5,5,function(val) _G.SinkSliderValue=val end)
+MiniPanels["invisible_steal"]=panel
+end
+
+-- DEFENSE PANEL
+do
+local AutoDefenseEnabled=false; local AntiTPEnabled_state=false; local lastDefenseTime=0
+local defenseCommandCache={}; local defenseProfileCache={}
+local function defCacheActivated(obj)
+local cached={}; local ok,conns=pcall(getconnections,obj.Activated)
+if ok and type(conns)=="table" then for _,conn in ipairs(conns) do if type(conn.Function)=="function" then table.insert(cached,conn.Function) end end end
+return cached
+end
+local function defRunOnTarget(target,cmds)
+local ap=LocalPlayer.PlayerGui:FindFirstChild("AdminPanel"); if not ap then return false end
+local inner=ap:FindFirstChild("AdminPanel"); if not inner then return false end
+local cont=inner:FindFirstChild("Content"); local prof=inner:FindFirstChild("Profiles"); if not cont or not prof then return false end
+local commandFrame=cont:FindFirstChild("ScrollingFrame"); local profileFrame=prof:FindFirstChild("ScrollingFrame"); if not commandFrame or not profileFrame then return false end
+local profileButton=profileFrame:FindFirstChild(target.Name); if not profileButton then return false end
+if not defenseProfileCache[target.Name] then defenseProfileCache[target.Name]=defCacheActivated(profileButton) end
+local profileConns=defenseProfileCache[target.Name]
+for _,cmd in ipairs(cmds) do
+if not defenseCommandCache[cmd] then local btn=commandFrame:FindFirstChild(cmd); if btn then defenseCommandCache[cmd]=defCacheActivated(btn) end end
+local cmdConns=defenseCommandCache[cmd]
+if cmdConns and #cmdConns>0 then for _,fn in ipairs(cmdConns) do task.spawn(fn) end; for _,fn in ipairs(profileConns) do task.spawn(fn) end end
+end
+return true
+end
+local defPanel,defContent=createMiniPanel("Defense Panel",UDim2.new(0.7,0,0.15,0))
+createMiniToggle(defContent,"Auto Defense",1,function(state) AutoDefenseEnabled=state end)
+createMiniToggle(defContent,"Anti TP Scam",2,function(state)
+AntiTPEnabled_state=state
+if state then task.spawn(function()
+while AntiTPEnabled_state and task.wait(0.05) do
+local hitbox=getStealHitbox(); if not hitbox then continue end
+local cf=hitbox.CFrame; local sz=hitbox.Size; local hx,hz=sz.X*0.5,sz.Z*0.5
+for _,p in ipairs(Players:GetPlayers()) do
+if p~=LocalPlayer and p.Character then
+local hrp=p.Character:FindFirstChild("HumanoidRootPart"); if hrp then
+local rel=cf:PointToObjectSpace(hrp.Position)
+if math.abs(rel.X)<=hx and math.abs(rel.Z)<=hz then
+if (tick()-lastDefenseTime)>0.5 then lastDefenseTime=tick(); defRunOnTarget(p,{"balloon","jail"}) end
+end
+end
+end
+end
+end
+end) end
+end)
+MiniPanels["defense_panel"]=defPanel
+end
+
+-- COMMAND COOLDOWNS PANEL
+do
+local panel,content=createMiniPanel("Command Cooldowns",UDim2.new(0.28,0,0.35,0))
+local commands={"rocket","ragdoll","balloon","inverse","jail","control","tiny","jumpscare","morph"}
+local statusLabels={}
+for i,cmd in ipairs(commands) do
+local row=createInstance("Frame",{Name="Cmd_"..cmd,Size=UDim2.new(1,0,0,24),BackgroundColor3=THEME.card,BackgroundTransparency=0.15,BorderSizePixel=0,LayoutOrder=i},content)
+addCorner(row,7)
+createInstance("TextLabel",{Size=UDim2.new(0.6,0,1,0),Position=UDim2.new(0,8,0,0),BackgroundTransparency=1,Text=cmd,Font=Enum.Font.GothamMedium,TextColor3=THEME.text,TextSize=11,TextXAlignment=Enum.TextXAlignment.Left},row)
+local status=createInstance("TextLabel",{Size=UDim2.new(0.35,0,1,0),Position=UDim2.new(0.6,0,0,0),BackgroundTransparency=1,Text="READY",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=10,TextXAlignment=Enum.TextXAlignment.Right},row)
+statusLabels[cmd]=status
+end
+task.spawn(function()
+while _G.ZenoHubAlive and task.wait(0.3) do
+pcall(function()
+local sf=LocalPlayer.PlayerGui.AdminPanel.AdminPanel.Content.ScrollingFrame
+for _,cmd in ipairs(commands) do
+local lbl=statusLabels[cmd]; if lbl and lbl.Parent then
+local cmdFrame=sf:FindFirstChild(cmd); if cmdFrame then
+local timer=cmdFrame:FindFirstChild("Timer"); if timer and timer.Visible then lbl.Text=timer.Text or "..."; lbl.TextColor3=THEME.textMid
+else lbl.Text="READY"; lbl.TextColor3=THEME.accentSoft end
+end
+end
+end
+end)
+end
+end)
+MiniPanels["command_cooldowns"]=panel
+end
+
+-- QUICK ADMIN PANEL
+do
+local QAP_WIDTH,QAP_HEIGHT=310,260
+local qapPanel=createInstance("Frame",{Name="MiniPanel_AdminPanel",Size=UDim2.new(0,QAP_WIDTH,0,QAP_HEIGHT),Position=UDim2.new(0.5,-QAP_WIDTH/2,0.78,0),BackgroundColor3=THEME.bg,BackgroundTransparency=0.02,BorderSizePixel=0,Visible=false,Active=true,Draggable=true,ClipsDescendants=true,ZIndex=15},ScreenGui)
+applyEclipseFrame(qapPanel,14)
+local qTitleBar=createInstance("Frame",{Name="TitleBar",Size=UDim2.new(1,0,0,28),BackgroundColor3=THEME.card,BackgroundTransparency=0.2,BorderSizePixel=0,ZIndex=16},qapPanel)
+addCorner(qTitleBar,14)
+createInstance("Frame",{Size=UDim2.new(1,0,0,14),Position=UDim2.new(0,0,1,-14),BackgroundColor3=THEME.card,BackgroundTransparency=0.2,BorderSizePixel=0,ZIndex=16},qTitleBar)
+createInstance("TextLabel",{Size=UDim2.new(1,-40,1,0),Position=UDim2.new(0,12,0,0),BackgroundTransparency=1,Text="Admin Panel",Font=Enum.Font.GothamBold,TextColor3=THEME.text,TextSize=13,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=17},qTitleBar)
+local qMinBtn=createInstance("TextButton",{Size=UDim2.new(0,22,0,22),Position=UDim2.new(1,-30,0.5,-11),BackgroundTransparency=1,Text="—",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=14,AutoButtonColor=false,ZIndex=18},qTitleBar)
+local playerScroll=createInstance("ScrollingFrame",{Name="PlayerList",Size=UDim2.new(1,-12,1,-34),Position=UDim2.new(0,6,0,31),BackgroundTransparency=1,ScrollBarThickness=3,ScrollBarImageColor3=THEME.accent,BorderSizePixel=0,CanvasSize=UDim2.new(0,0,0,0),ZIndex=16},qapPanel)
+local listLayout=createInstance("UIListLayout",{Padding=UDim.new(0,3),SortOrder=Enum.SortOrder.LayoutOrder},playerScroll)
+listLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function() playerScroll.CanvasSize=UDim2.new(0,0,0,listLayout.AbsoluteContentSize.Y+6) end)
+local adminCommands={{name="tiny",emoji="\xF0\x9F\xA4\x8F"},{name="jail",emoji="\xF0\x9F\x94\x92"},{name="rocket",emoji="\xF0\x9F\x9A\x80"},{name="ragdoll",emoji="\xF0\x9F\x8F\x83"},{name="balloon",emoji="\xF0\x9F\x8E\x88"}}
+local qapCommandCache={}; local qapProfileCache={}
+local function qapCacheActivated(guiObject)
+local cached={}; local ok,conns=pcall(getconnections,guiObject.Activated)
+if ok and type(conns)=="table" then for _,conn in ipairs(conns) do if type(conn.Function)=="function" then table.insert(cached,conn.Function) end end end
+return cached
+end
+local function qapIsOnCooldown(cmdName)
+local ok,sf=pcall(function() return LocalPlayer.PlayerGui.AdminPanel.AdminPanel.Content.ScrollingFrame end); if not ok or not sf then return false end
+local cmdFrame=sf:FindFirstChild(cmdName); if not cmdFrame then return false end; local timer=cmdFrame:FindFirstChild("Timer"); if not timer then return false end; return timer.Visible
+end
+local function qapRunCommand(commandName,target)
+local ap=LocalPlayer.PlayerGui:FindFirstChild("AdminPanel"); if not ap then return end
+local inner=ap:FindFirstChild("AdminPanel"); if not inner then return end
+local cont=inner:FindFirstChild("Content"); local prof=inner:FindFirstChild("Profiles"); if not cont or not prof then return end
+local commandFrame=cont:FindFirstChild("ScrollingFrame"); local profileFrame=prof:FindFirstChild("ScrollingFrame"); if not commandFrame or not profileFrame then return end
+local profileButton=profileFrame:FindFirstChild(target.Name); local commandButton=commandFrame:FindFirstChild(commandName); if not profileButton or not commandButton then return end
+if not qapProfileCache[target.Name] then qapProfileCache[target.Name]=qapCacheActivated(profileButton) end
+if not qapCommandCache[commandName] then qapCommandCache[commandName]=qapCacheActivated(commandButton) end
+for _,fn in ipairs(qapProfileCache[target.Name]) do task.spawn(fn) end; task.wait()
+for _,fn in ipairs(qapCommandCache[commandName]) do task.spawn(fn) end
+end
+local function createQAPRow(plr,order)
+local row=createInstance("Frame",{Name="QAP_"..plr.Name,Size=UDim2.new(1,-4,0,28),BackgroundColor3=THEME.card,BackgroundTransparency=0.15,BorderSizePixel=0,LayoutOrder=order,ZIndex=16},playerScroll)
+addCorner(row,7)
+local dt=plr.DisplayName~=plr.Name and plr.DisplayName.." (@"..plr.Name..")" or plr.Name
+createInstance("TextLabel",{Size=UDim2.new(0,150,1,0),Position=UDim2.new(0,8,0,0),BackgroundTransparency=1,Text=dt,Font=Enum.Font.GothamMedium,TextColor3=THEME.text,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left,TextTruncate=Enum.TextTruncate.AtEnd,ZIndex=17},row)
+for i,cmd in ipairs(adminCommands) do
+local btn=createInstance("TextButton",{Name="Cmd_"..cmd.name,Size=UDim2.new(0,22,0,22),Position=UDim2.new(0,155+(i-1)*24,0.5,-11),BackgroundColor3=THEME.surface,BackgroundTransparency=0.3,Text=cmd.emoji,TextSize=14,Font=Enum.Font.SourceSans,AutoButtonColor=false,ZIndex=17},row)
+addCorner(btn,5)
+btn.MouseButton1Click:Connect(function()
+if qapIsOnCooldown(cmd.name) then return end
+task.spawn(function() qapRunCommand(cmd.name,plr) end)
+eclipseTween(btn,{BackgroundColor3=THEME.accentDim},TWEEN_FAST); task.delay(0.2,function() eclipseTween(btn,{BackgroundColor3=THEME.surface},TWEEN_NORMAL) end)
+end)
+end
+return row
+end
+local noTargetLabel=createInstance("TextLabel",{Name="NoTargetLabel",Size=UDim2.new(1,-20,0,28),Position=UDim2.new(0,10,0,31),BackgroundTransparency=1,Text="No targets found",Font=Enum.Font.GothamMedium,TextColor3=THEME.textDim,TextSize=12,TextXAlignment=Enum.TextXAlignment.Center,Visible=true,ZIndex=16},qapPanel)
+local function refreshQAP()
+for _,child in ipairs(playerScroll:GetChildren()) do if child:IsA("Frame") then child:Destroy() end end
+local order=1
+for _,plr in ipairs(Players:GetPlayers()) do if plr~=LocalPlayer then createQAPRow(plr,order); order+=1 end end
+noTargetLabel.Visible=(order==1); playerScroll.CanvasSize=UDim2.new(0,0,0,listLayout.AbsoluteContentSize.Y+6)
+end
+Players.PlayerAdded:Connect(function() task.wait(0.3); refreshQAP() end)
+Players.PlayerRemoving:Connect(function(plr) qapProfileCache[plr.Name]=nil; task.wait(0.3); refreshQAP() end)
+task.defer(refreshQAP)
+local qapMinimized=false
+qMinBtn.MouseButton1Click:Connect(function()
+qapMinimized=not qapMinimized
+if qapMinimized then eclipseTween(qapPanel,{Size=UDim2.new(0,QAP_WIDTH,0,28)},TWEEN_SLOW); playerScroll.Visible=false; noTargetLabel.Visible=false
+else eclipseTween(qapPanel,{Size=UDim2.new(0,QAP_WIDTH,0,QAP_HEIGHT)},TWEEN_SLOW); playerScroll.Visible=true; refreshQAP() end
+end)
+MiniPanels["quick_admin_panel"]=qapPanel
+if Config.panels and Config.panels["quick_admin_panel"] then
+qapPanel.Position=UDim2.new(Config.panels["quick_admin_panel"].xScale,Config.panels["quick_admin_panel"].xOffset,Config.panels["quick_admin_panel"].yScale,Config.panels["quick_admin_panel"].yOffset)
+end
+qapPanel:GetPropertyChangedSignal("Position"):Connect(function()
+Config.panels["quick_admin_panel"]={xScale=qapPanel.Position.X.Scale,xOffset=qapPanel.Position.X.Offset,yScale=qapPanel.Position.Y.Scale,yOffset=qapPanel.Position.Y.Offset}; saveConfig()
+end)
+end
+
+-- ACTIONS PANEL
+do
+local panel,content=createMiniPanel("Actions",UDim2.new(0.75,0,0.55,0))
+local actionDefs={
+{id="action_rejoin",label="Rejoin",order=1,fn=function() game:GetService("TeleportService"):Teleport(game.PlaceId,LocalPlayer) end},
+{id="action_kick",label="Kick Self",order=2,fn=function() LocalPlayer:Kick("Safety Kick") end},
+{id="action_reset",label="Reset Character",order=3,fn=function() local char=LocalPlayer.Character; if char then char:Destroy() end end},
+}
+for _,def in ipairs(actionDefs) do
+local btn=createMiniButton(content,def.label,def.order)
+local bl=createInstance("TextLabel",{Name="BindLabel",Size=UDim2.new(0,50,1,0),Position=UDim2.new(1,-55,0,0),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=10,TextXAlignment=Enum.TextXAlignment.Right,Visible=false},btn)
+ToggleElements[def.id]={bindLabel=bl}; ActionCallbacks[def.id]=def.fn
+if Config.keybinds[def.id] then local ok,key=pcall(function() return Enum.KeyCode[Config.keybinds[def.id]] end); if ok and key then Keybinds[def.id]=key; updateBindLabel(def.id) end end
+btn.MouseButton1Click:Connect(function() pcall(def.fn) end)
+btn.MouseButton2Click:Connect(function()
+if ListeningId==def.id then ListeningId=nil; updateBindLabel(def.id); return end
+local prev=ListeningId; ListeningId=def.id; if prev then updateBindLabel(prev) end; updateBindLabel(def.id)
+end)
+end
+panel.Visible=true; MiniPanels["_actions"]=panel
+end
+
+-- ═══════════════ BUILD TOGGLE ROWS ═══════════════
+local NO_KEYBIND_IDS={command_cooldowns=true,quick_admin_panel=true}
+
+local function buildToggleRow(item, parent)
+local id=item.id; local isOn=Config.toggles[id] or false
+local row=createInstance("Frame",{Name="Row_"..id,Size=UDim2.new(1,0,0,32),BackgroundColor3=THEME.card,BackgroundTransparency=0.15,BorderSizePixel=0},parent)
+addCorner(row,8); local hoverStroke=addStroke(row,THEME.accentDim,1,0.8)
+row.MouseEnter:Connect(function() eclipseTween(row,{BackgroundTransparency=0.05},TWEEN_FAST); eclipseTween(hoverStroke,{Transparency=0.4},TWEEN_FAST) end)
+row.MouseLeave:Connect(function() eclipseTween(row,{BackgroundTransparency=0.15},TWEEN_NORMAL); eclipseTween(hoverStroke,{Transparency=0.8},TWEEN_NORMAL) end)
+local label=createInstance("TextButton",{Name="Label",Size=UDim2.new(1,-70,1,0),Position=UDim2.new(0,12,0,0),BackgroundTransparency=1,Text=item.label,Font=Enum.Font.GothamSemibold,TextColor3=THEME.text,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false},row)
+local bindLabel=nil
+if not NO_KEYBIND_IDS[id] then
+bindLabel=createInstance("TextLabel",{Name="BindLabel",Size=UDim2.new(0,55,1,0),Position=UDim2.new(1,-63,0,0),BackgroundTransparency=1,Text="",Font=Enum.Font.GothamBold,TextColor3=THEME.accentSoft,TextSize=10,TextXAlignment=Enum.TextXAlignment.Right,Visible=false},label)
+end
+local pill=Instance.new("TextButton"); pill.Size=UDim2.new(0,40,0,20); pill.Position=UDim2.new(1,-50,0.5,-10)
+pill.BackgroundColor3=isOn and THEME.toggleOn or THEME.toggleOff; pill.Text=""; pill.BorderSizePixel=0; pill.ZIndex=5; pill.Parent=row
+addCorner(pill,100); local pillStroke=addStroke(pill,isOn and THEME.accent or Color3.fromRGB(50,50,60),1)
+local knob=Instance.new("Frame"); knob.Size=UDim2.new(0,14,0,14)
+knob.Position=isOn and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7)
+knob.BackgroundColor3=isOn and THEME.knobOn or THEME.knobOff; knob.BorderSizePixel=0; knob.ZIndex=6; knob.Parent=pill; addCorner(knob,100)
+Toggles[id]=isOn; ToggleElements[id]={switch=pill,knob=knob,label=label,bindLabel=bindLabel,row=row}
+pill.MouseButton1Click:Connect(function()
+local newState=not Toggles[id]; Toggles[id]=newState; Config.toggles[id]=newState; saveConfig()
+eclipseTween(pill,{BackgroundColor3=newState and THEME.toggleOn or THEME.toggleOff},TWEEN_FAST)
+eclipseTween(knob,{Position=newState and UDim2.new(1,-17,0.5,-7) or UDim2.new(0,3,0.5,-7),BackgroundColor3=newState and THEME.knobOn or THEME.knobOff},TWEEN_FAST)
+eclipseTween(pillStroke,{Color=newState and THEME.accent or Color3.fromRGB(50,50,60)},TWEEN_FAST)
+local handler=ToggleHandlers[id]; if handler then pcall(handler,newState) end
+showMiniPanel(id,newState)
+end)
+if not NO_KEYBIND_IDS[id] and bindLabel then
+label.MouseButton2Click:Connect(function()
+if ListeningId==id then ListeningId=nil; updateBindLabel(id); return end
+local prev=ListeningId; ListeningId=id; if prev then updateBindLabel(prev) end; updateBindLabel(id)
+end)
+end
+return row
+end
+
+local function buildSection(sectionData, parent)
+local container=createInstance("Frame",{Name="Section_"..sectionData.title,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1},parent)
+createInstance("TextLabel",{Name="SectionTitle",Size=UDim2.new(1,0,0,20),BackgroundTransparency=1,Text=sectionData.title,Font=Enum.Font.GothamBold,TextColor3=THEME.textDim,TextSize=10,TextXAlignment=Enum.TextXAlignment.Left},container)
+local body=createInstance("Frame",{Name="SectionBody",Size=UDim2.new(1,0,0,0),Position=UDim2.new(0,0,0,20),AutomaticSize=Enum.AutomaticSize.Y,BackgroundColor3=THEME.sectionBG,BackgroundTransparency=0.1,BorderSizePixel=0},container)
+addCorner(body,10); addStroke(body,Color3.fromRGB(30,30,38),1,0.3)
+createInstance("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,1)},body)
+createInstance("UIPadding",{PaddingTop=UDim.new(0,2),PaddingBottom=UDim.new(0,2)},body)
+for _,item in ipairs(sectionData.items) do buildToggleRow(item,body) end
+return container
+end
+
+local function buildTabContent(tabIndex, tabInfo)
+local frame=createInstance("Frame",{Name="Tab_"..tabInfo.name,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,BackgroundTransparency=1,Visible=(tabIndex==1)},ContentArea)
+createInstance("UIListLayout",{SortOrder=Enum.SortOrder.LayoutOrder,Padding=UDim.new(0,10)},frame)
+addPadding(frame,6,6,6,6)
+for _,section in ipairs(tabInfo.sections) do buildSection(section,frame) end
+TabFrames[tabIndex]=frame
+end
+
+-- BUILD TABS
+for i,tabInfo in ipairs(TabData) do
+local btn=createInstance("TextButton",{Name="Tab_"..tabInfo.name,Size=UDim2.new(0,isMobile and 72 or 76,0,isMobile and 32 or 28),BackgroundColor3=(i==1) and THEME.surface or THEME.card,BorderSizePixel=0,Text=tabInfo.name,Font=Enum.Font.GothamBold,TextColor3=(i==1) and THEME.text or THEME.textDim,TextSize=isMobile and 9 or 11,AutoButtonColor=false,LayoutOrder=i},TabBar)
+addCorner(btn,8); local tabStroke=addStroke(btn,(i==1) and THEME.accentSoft or THEME.accentDim,1,(i==1) and 0.2 or 0.7)
+ToggleElements["_tabstroke_"..i]=tabStroke; TabButtons[i]=btn
+btn.MouseButton1Click:Connect(function()
+if ActiveTab==i then return end
+local oldBtn=TabButtons[ActiveTab]; eclipseTween(oldBtn,{BackgroundColor3=THEME.card,TextColor3=THEME.textDim},TWEEN_FAST)
+local oldStroke=ToggleElements["_tabstroke_"..ActiveTab]; if oldStroke then eclipseTween(oldStroke,{Transparency=0.7,Color=THEME.accentDim},TWEEN_FAST) end
+TabFrames[ActiveTab].Visible=false; ActiveTab=i
+eclipseTween(btn,{BackgroundColor3=THEME.surface,TextColor3=THEME.text},TWEEN_FAST)
+eclipseTween(tabStroke,{Transparency=0.2,Color=THEME.accentSoft},TWEEN_FAST)
+TabFrames[i].Visible=true; ContentArea.CanvasPosition=Vector2.new(0,0)
+end)
+btn.MouseEnter:Connect(function() if ActiveTab~=i then eclipseTween(btn,{BackgroundColor3=THEME.cardHover},TWEEN_FAST) end end)
+btn.MouseLeave:Connect(function() if ActiveTab~=i then eclipseTween(btn,{BackgroundColor3=THEME.card},TWEEN_NORMAL) end end)
+buildTabContent(i,tabInfo)
+end
+
+-- ═══════════════ INPUT ═══════════════
+UIS.InputBegan:Connect(function(input, gameProcessed)
+if gameProcessed then return end
+if UIS:GetFocusedTextBox() then return end
+if not ListeningId then
+if input.UserInputType==Enum.UserInputType.Keyboard then
+for id,keyCode in pairs(Keybinds) do
+if input.KeyCode==keyCode then
+if ActionCallbacks[id] then pcall(ActionCallbacks[id]) else toggleFeature(id) end; break
+end
+end
+if input.KeyCode==Enum.KeyCode.LeftControl then
+UI_OPEN=not UI_OPEN
+if UI_OPEN then MainFrame.Visible=true; uiScale.Scale=0.3; TweenService:Create(uiScale,TWEEN_SLOW,{Scale=getScaleFactor()}):Play()
+else TweenService:Create(uiScale,TWEEN_NORMAL,{Scale=0.3}):Play(); task.delay(0.25,function() MainFrame.Visible=false end) end
+end
+end; return
+end
+if input.UserInputType==Enum.UserInputType.Keyboard then
+local currentId=ListeningId
+if input.KeyCode==Enum.KeyCode.Backspace then Keybinds[currentId]=nil; Config.keybinds[currentId]=nil; ListeningId=nil; updateBindLabel(currentId); saveConfig()
+elseif input.KeyCode==Enum.KeyCode.Escape then ListeningId=nil; updateBindLabel(currentId)
+else
+for otherId,otherKey in pairs(Keybinds) do if otherKey==input.KeyCode and otherId~=currentId then Keybinds[otherId]=nil; Config.keybinds[otherId]=nil; updateBindLabel(otherId) end end
+Keybinds[currentId]=input.KeyCode; Config.keybinds[currentId]=input.KeyCode.Name; ListeningId=nil; updateBindLabel(currentId); saveConfig()
+end
+end
+end)
+
+-- Blinking cursor
+task.spawn(function()
+local visible=true
+while _G.ZenoHubAlive and ScreenGui and ScreenGui.Parent do
+task.wait(0.5); if ListeningId then
+local el=ToggleElements[ListeningId]; if el and el.bindLabel then visible=not visible; el.bindLabel.TextTransparency=visible and 0 or 0.6 end
+end
+end
+end)
+
+-- Open animation
+MainFrame.Size=UDim2.new(0,320*getScaleFactor(),0,0); MainFrame.BackgroundTransparency=1
+TweenService:Create(MainFrame,TWEEN_SLOW,{Size=UDim2.new(0,360*getScaleFactor(),0,460*getScaleFactor()),BackgroundTransparency=0.02}):Play()
+
+-- ═══════════════ RESTORE SAVED STATES ═══════════════
+local SKIP_ON_RESTORE={instant_reset=true,carpet_tp_base=true}
+task.defer(function()
+for id,state in pairs(Config.toggles) do
+if SKIP_ON_RESTORE[id] then Config.toggles[id]=false; Toggles[id]=false; pcall(setToggleVisual,id,false); continue end
+if state then Toggles[id]=true; pcall(setToggleVisual,id,true)
+local handler=ToggleHandlers[id]; if handler then pcall(handler,true) end
+if MiniPanels[id] then pcall(showMiniPanel,id,true) end
+end
+end
+for id,keyName in pairs(Config.keybinds) do
+local ok,keyCode=pcall(function() return Enum.KeyCode[keyName] end); if ok and keyCode then Keybinds[id]=keyCode; updateBindLabel(id) end
+end
+end)
+
+end -- initUI
+
+-- Mobile dummies
+if not isMobile then MiniPanels["grapple_speed"]=Instance.new("Frame"); MiniPanels["carpet_tp_base"]=Instance.new("Frame") end
+
+initUI()
+print("Eclipse Hub — Midnight UI | V1 by yezib | discord.gg/EzsbmKuqRk")
